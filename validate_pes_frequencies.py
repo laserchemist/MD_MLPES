@@ -114,7 +114,8 @@ def compute_normal_modes(driver, coords_eq: np.ndarray,
         H = 0.5 * (H + H.T)
 
     # Ha/Å² → Ha/Bohr²
-    H_bohr2 = H * (ANGSTROM_TO_BOHR ** 2)
+    # 1 Å = ANGSTROM_TO_BOHR Bohr, so 1 Ha/Å² = 1/ANGSTROM_TO_BOHR² Ha/Bohr²
+    H_bohr2 = H / (ANGSTROM_TO_BOHR ** 2)
 
     # Mass-weight
     mass_vec = np.repeat(masses, 3)

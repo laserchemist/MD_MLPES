@@ -117,7 +117,7 @@ def psi4_energy_and_forces(symbols, coords):
         molecule=mol, return_wfn=True)
     energy = float(wfn.energy())
     grad_np = np.array(grad)               # Hartree/Bohr
-    forces  = -grad_np / ANGSTROM_TO_BOHR  # Hartree/Å
+    forces  = -grad_np * ANGSTROM_TO_BOHR  # Hartree/Å
     return energy, forces
 
 

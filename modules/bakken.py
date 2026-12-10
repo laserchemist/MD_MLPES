@@ -403,7 +403,7 @@ def maxwell_boltzmann_velocities(masses_amu: np.ndarray,
         v_au[i]  = rng.normal(0.0, sigma, 3)
     total_p = (masses_au[:, None] * v_au).sum(axis=0)
     v_au   -= total_p / masses_au.sum()
-    return v_au * BOHR_TO_ANG / FS_TO_AU   # a.u. → Ang/fs
+    return v_au * BOHR_TO_ANG * FS_TO_AU   # a.u. → Ang/fs
 
 
 def zpe_initialized_velocities(masses_amu: np.ndarray,
@@ -442,7 +442,7 @@ def zpe_initialized_velocities(masses_amu: np.ndarray,
     sqrt_m   = np.sqrt(mass_vec)
 
     v_mb   = maxwell_boltzmann_velocities(masses_amu, T, rng)
-    v_au   = v_mb * ANG_TO_BOHR * FS_TO_AU
+    v_au   = v_mb * ANG_TO_BOHR / FS_TO_AU
     q_dot  = sqrt_m * v_au.flatten()
     Q_dot  = eigvecs_mw.T @ q_dot
 
@@ -478,7 +478,7 @@ def zpe_initialized_velocities(masses_amu: np.ndarray,
               f"{n_skipped} skipped (outside [{min_freq_zpe:.0f}, "
               f"{max_freq_zpe:.0f}] cm⁻¹)")
 
-    return v_au_new * BOHR_TO_ANG / FS_TO_AU
+    return v_au_new * BOHR_TO_ANG * FS_TO_AU
 
 
 def kinetic_temperature(velocities: np.ndarray,
@@ -496,7 +496,7 @@ def kinetic_temperature(velocities: np.ndarray,
         temperature (K)
     """
     masses_au = masses_amu * AMU_TO_AU
-    v_au      = velocities * ANG_TO_BOHR * FS_TO_AU
+    v_au      = velocities * ANG_TO_BOHR / FS_TO_AU
     ke        = 0.5 * (masses_au[:, None] * v_au ** 2).sum()
     n_dof     = 3 * len(masses_amu) - 6
     return float(2.0 * ke / (n_dof * KB_HARTREE_PER_K))
@@ -637,12 +637,12 @@ def run_md(driver: MLPESDriver,
 
     def _vv_step(coords, velocities, forces):
         """One Velocity-Verlet step in atomic units (velocities in bakken units)."""
-        v_au  = velocities * ANG_TO_BOHR * FS_TO_AU
-        v_au += 0.5 * (forces * ANG_TO_BOHR / masses_au[:, None]) * timestep * FS_TO_AU
+        v_au  = velocities * ANG_TO_BOHR / FS_TO_AU
+        v_au += 0.5 * (forces / ANG_TO_BOHR / masses_au[:, None]) * timestep * FS_TO_AU
         coords = (coords * ANG_TO_BOHR + v_au * timestep * FS_TO_AU) * BOHR_TO_ANG
         forces = driver.forces(coords)
-        v_au += 0.5 * (forces * ANG_TO_BOHR / masses_au[:, None]) * timestep * FS_TO_AU
-        return coords, v_au * BOHR_TO_ANG / FS_TO_AU, forces
+        v_au += 0.5 * (forces / ANG_TO_BOHR / masses_au[:, None]) * timestep * FS_TO_AU
+        return coords, v_au * BOHR_TO_ANG * FS_TO_AU, forces
 
     def _berendsen(velocities):
         T_now = kinetic_temperature(velocities, masses_amu)
@@ -701,19 +701,19 @@ def run_md(driver: MLPESDriver,
 
     for step in pbar:
         # ── Velocity-Verlet ────────────────────────────────────────────
-        F_bohr  = forces * ANG_TO_BOHR
+        F_bohr  = forces / ANG_TO_BOHR   # Ha/Å → Ha/Bohr
         acc_au  = F_bohr / masses_au[:, None]
-        v_au    = velocities * ANG_TO_BOHR * FS_TO_AU
+        v_au    = velocities * ANG_TO_BOHR / FS_TO_AU
         v_au   += 0.5 * acc_au * timestep * FS_TO_AU
 
         r_au    = coords * ANG_TO_BOHR + v_au * timestep * FS_TO_AU
         coords  = r_au * BOHR_TO_ANG
 
         forces  = driver.forces(coords)
-        F_bohr  = forces * ANG_TO_BOHR
+        F_bohr  = forces / ANG_TO_BOHR
         acc_au  = F_bohr / masses_au[:, None]
         v_au   += 0.5 * acc_au * timestep * FS_TO_AU
-        velocities = v_au * BOHR_TO_ANG / FS_TO_AU
+        velocities = v_au * BOHR_TO_ANG * FS_TO_AU
 
         # ── Berendsen thermostat (off during NVE production) ──────────
         T_curr = kinetic_temperature(velocities, masses_amu)

@@ -465,7 +465,7 @@ def run_on_the_fly_md(
                 
                 # Calculate errors
                 e_error = abs(energy_ml - energy_psi4) * 627.509  # kcal/mol
-                f_error = np.sqrt(((forces_ml - forces_psi4)**2).mean()) * 627.509 / 0.529177  # kcal/mol/Å
+                f_error = np.sqrt(((forces_ml - forces_psi4)**2).mean()) * 627.509  # Ha/Å → kcal/mol/Å
                 
                 validation_steps.append(step)
                 energy_errors.append(e_error)

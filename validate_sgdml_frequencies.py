@@ -53,7 +53,7 @@ def compute_normal_modes(driver, coords_eq: np.ndarray) -> tuple:
     H = driver.analytic_hessian(coords_eq, delta=0.005)   # (3N, 3N) Ha/Å²
 
     # Convert to atomic units: Ha/Å² → Ha/Bohr²
-    H_au = H * (ANGSTROM_TO_BOHR ** 2)
+    H_au = H / (ANGSTROM_TO_BOHR ** 2)   # 1 Ha/Å² = 1/ANGSTROM_TO_BOHR² Ha/Bohr²
 
     # Mass-weight
     mass_vec = np.repeat(masses, 3)          # (3N,) amu

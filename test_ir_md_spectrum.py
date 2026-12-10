@@ -719,6 +719,92 @@ class TestBakkenEquilibrationThenNVE(unittest.TestCase):
         self.assertGreater(self._conservation_residual(drv, md), 0.01)
 
 
+class TestForceUnitChain(unittest.TestCase):
+    """Ha/Å forces must give the harmonic frequency in MD, in the validator and
+    in the data check (regression for the ANGSTROM_TO_BOHR² force-unit bug)."""
+
+    C_CM_PER_FS = 2.99792458e-5
+
+    @staticmethod
+    def _harmonic_freqs(drv, h=1e-4):
+        """Reference frequencies (cm⁻¹) from first principles in SI units."""
+        x = drv.x_eq.flatten()
+        n3 = len(x)
+        H = np.zeros((n3, n3))
+        for a in range(n3):
+            xp, xm = x.copy(), x.copy()
+            xp[a] += h
+            xm[a] -= h
+            H[:, a] = -(drv.forces(xp.reshape(-1, 3))
+                        - drv.forces(xm.reshape(-1, 3))).flatten() / (2 * h)
+        H_si = H * 4.3597447222071e-18 / 1e-20                  # Ha/Å² → J/m²
+        m_si = np.repeat(drv.masses, 3) * 1.66053906660e-27     # amu → kg
+        ev = np.linalg.eigvalsh(H_si / np.sqrt(np.outer(m_si, m_si)))
+        ev = ev[ev > 1e-3 * ev.max()]
+        return np.sqrt(ev) / (2 * np.pi * 2.99792458e10)        # cm⁻¹
+
+    def test_bakken_md_oscillates_at_harmonic_frequency(self):
+        from bakken import run_md
+        drv = _HarmonicDriver()
+        ref = self._harmonic_freqs(drv)
+        x0 = drv.x_eq + 0.005 * np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0],
+                                          [0.0, -1.0, 0.0]])
+        with redirect_stdout(io.StringIO()):
+            md = run_md(drv, x0, 40000, 1.0, timestep=0.25,
+                        thermostat_tau=1e12, seed=3)
+        r = np.linalg.norm(md['coords_traj'][:, 1] - md['coords_traj'][:, 0], axis=1)
+        r = (r - r.mean()) * np.hanning(len(r))
+        S = np.abs(np.fft.rfft(r, 4 * len(r))) ** 2
+        nu = np.fft.rfftfreq(4 * len(r), 0.25) / self.C_CM_PER_FS
+        top = nu[np.argmax(S * (nu > 200))]
+        self.assertLess(np.min(np.abs(ref - top)) / top, 0.02,
+                        msg=f"MD peak {top:.0f} cm⁻¹ vs harmonic {np.round(ref)}")
+
+    def test_validator_frequencies_match_harmonic(self):
+        from validate_pes_frequencies import compute_normal_modes
+        drv = _HarmonicDriver()
+        drv.n_atoms = 3
+        ref = self._harmonic_freqs(drv)
+        with redirect_stdout(io.StringIO()):
+            freqs = compute_normal_modes(drv, drv.x_eq)[0]
+        np.testing.assert_allclose(np.sort(freqs)[-3:], np.sort(ref), rtol=1e-3)
+
+    def test_maxwell_boltzmann_velocities_in_angstrom_per_fs(self):
+        from bakken import maxwell_boltzmann_velocities, kinetic_temperature
+        masses = np.full(2000, 1.00794)
+        v = maxwell_boltzmann_velocities(masses, 300.0, np.random.default_rng(0))
+        # rms speed of H at 300 K: sqrt(3kT/m) = 2.72 km/s = 0.0272 Å/fs
+        rms = np.sqrt((v ** 2).sum(axis=1).mean())
+        self.assertAlmostEqual(rms, 0.0272, delta=0.001)
+        self.assertAlmostEqual(kinetic_temperature(v, masses), 300.0, delta=15.0)
+
+    def test_force_energy_slope_detects_legacy_units(self):
+        from modules.force_units import force_energy_slope, classify_slope
+        drv = _HarmonicDriver()
+        rng = np.random.default_rng(0)
+        X = drv.x_eq + 0.02 * rng.standard_normal((300, 3, 3))
+        X = np.concatenate([X, X + 0.003 * rng.standard_normal(X.shape)])
+        E = np.array([drv.energy(x) for x in X])
+        F = np.array([drv.forces(x) for x in X])
+        good = force_energy_slope(X, E, F, max_pair_dist=0.01)
+        bad = force_energy_slope(X, E, F / 1.88972612456 ** 2, max_pair_dist=0.01)
+        self.assertEqual(classify_slope(good['slope']), 'ok')
+        self.assertEqual(classify_slope(bad['slope']), 'legacy')
+
+    def test_psi4_drivers_multiply_gradient_by_angstrom_to_bohr(self):
+        import re
+        bad = []
+        for f in REPO_ROOT.glob('*.py'):
+            src = f.read_text(errors='ignore')
+            if re.search(r"forces\s*=\s*-grad\w*\s*/\s*(ANGSTROM_TO_BOHR|ANG_TO_BOHR)", src):
+                bad.append(f.name)
+        src = (REPO_ROOT / 'modules' / 'direct_md.py').read_text()
+        if re.search(r"forces\s*=\s*-grad\w*\s*/\s*ANGSTROM_TO_BOHR", src):
+            bad.append('modules/direct_md.py')
+        self.assertEqual(bad, [], msg="Ha/Bohr gradient must be MULTIPLIED by "
+                                       "ANGSTROM_TO_BOHR to give Ha/Å forces")
+
+
 class TestNMPESDriverXHWall(unittest.TestCase):
     """X-H wall: zero inside the cutoff, restoring force outside."""
 

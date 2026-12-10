@@ -135,7 +135,7 @@ def psi4_singlepoint(symbols, coords):
                                    properties=['dipole'])
     energy_ha = float(wfn.energy())
     grad_bohr = np.array(grad_obj)
-    forces    = -grad_bohr / ANG_TO_BOHR
+    forces    = -grad_bohr * ANG_TO_BOHR
     dipole_D  = np.zeros(3)
     try:
         dip_au   = np.array(psi4.variable('SCF DIPOLE'))

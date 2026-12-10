@@ -342,7 +342,7 @@ def compute_psi4_energy_forces_dipole(symbols, coords, method='B3LYP', basis='6-
         
         # Convert to forces in Hartree/Angstrom
         ANGSTROM_TO_BOHR = 1.88972612456
-        forces = -grad_bohr / ANGSTROM_TO_BOHR
+        forces = -grad_bohr * ANGSTROM_TO_BOHR
         
         # Compute dipole using robust method
         dipole = None

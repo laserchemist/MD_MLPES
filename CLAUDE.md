@@ -310,7 +310,7 @@ PSI4 (wB97X-D/6-31G*)
 ### PSI4 Interface
 `DirectMDRunner._calculate_energy_gradient()` in `modules/direct_md.py:286-418` captures:
 - Energy: `psi4.energy()` — Hartree
-- Forces: `-gradient / ANGSTROM_TO_BOHR` — Hartree/Angstrom
+- Forces: `-gradient * ANGSTROM_TO_BOHR` — Hartree/Angstrom (1 Ha/Bohr = 1.88973 Ha/Å)
 - Dipole: `psi4.oeprop(wfn, 'DIPOLE')` with 5 fallback methods — Debye
 
 All code has a mock-calculation fallback for testing without PSI4.
@@ -321,7 +321,7 @@ All code has a mock-calculation fallback for testing without PSI4.
 |----------|------|-------|
 | Coordinates | Angstrom | PSI4 accepts Angstrom geometry input |
 | Energies | Hartree | Display/reporting converts to kcal/mol |
-| Forces | Hartree/Angstrom | PSI4 gradient in Hartree/Bohr, divided by 1.88973 |
+| Forces | Hartree/Angstrom | PSI4 gradient in Hartree/Bohr, **multiplied** by 1.88973 (fixed Dec 2026; earlier files are 3.571× too small) |
 | Dipoles | Debye | PSI4 oeprop in a.u. (e·Bohr), converted via AU_TO_DEBYE=2.541746 |
 | Velocities | Angstrom/fs | |
 | Time | femtoseconds | FS_TO_AU = 41.341374575751 for internal dynamics |
@@ -341,6 +341,7 @@ All code has a mock-calculation fallback for testing without PSI4.
 - **sGDML vs Coulomb+KRR**: Both produce C-H modes at 10,000–38,000 cm⁻¹. sGDML uses Matérn 5/2 on inverse-distances (66 elements for 12-atom molecule); Coulomb uses RBF on upper-triangle Coulomb matrix (78 elements). Neither can produce physical Hessian — use MACE.
 - **sGDML delta-ML (legacy)**: `SGDMLDriver` implements the same interface as `MLPESDriver` and can be wrapped with delta-ML drivers. Use `--sgdml-model` + `--nm-delta-model` in `ir_md_spectrum.py`.
 - **IR spectrum estimator (fixed Dec 2026)**: `IRSpectrumCalculator.compute_ir_spectrum` now uses Welch-averaged, linearly detrended dipole periodograms with I ∝ ν²·S(ν) and ν̃ = f/c. The previous version put every peak 2π too LOW (fftfreq cycles × 219474.63) and squared the intensities (|FT[ACF]|², full Hann zeroing lag 0). Peak positions quoted from spectra computed before this fix (e.g. the March 2026 tables below) must be multiplied by 2π ≈ 6.28 and their intensities are distorted. Multi-trajectory runs average unnormalised spectra. For IR, prefer `--equil-steps N` (Berendsen equilibration, then NVE sampling).
+- **Force-unit fix (Dec 2026)**: three compensating errors were removed together. (1) Every PSI4 driver divided the Ha/Bohr gradient by ANGSTROM_TO_BOHR, so all training `.npz` forces written before Dec 2026 are ANGSTROM_TO_BOHR² ≈ 3.571× too small (energies fine). (2) `bakken.run_md` multiplied Ha/Å forces by ANG_TO_BOHR instead of dividing, so ML-MD vibrated 1.89× too fast (also fixed in `production_adaptive_md.py`; bakken velocities are now true Å/fs). (3) `validate_pes_frequencies.py`/`validate_sgdml_frequencies.py` multiplied Ha/Å² Hessians by ANG_TO_BOHR², reporting frequencies 1.89× too high. For force-trained MACE models (1)–(3) cancelled; energy-trained NM-PES/KRR ran 1.89× fast. Old MACE models (e.g. `mace_wB97X_20260417`, true max freq ≈1370 cm⁻¹) must be retrained on corrected data: `python3 rescale_training_forces.py --input <data.npz>` writes `<data>_forcesfixed.npz` (measures the factor from ΔE vs −F·ΔR; R²=1.000 on current files). `train_mace_model.py` refuses legacy-unit data unless `--allow-legacy-forces`.
 - **Force training disabled**: `MLPESConfig.train_forces = False` by default. Enabling it breaks the KRR model. Forces should be predicted via finite differences on the ML-PES energy surface or via a separate force model.
 - **StandardScaler is critical**: The ML-PES uses `StandardScaler` on both features and targets. Without it, RMSE degrades from ~0.04 kcal/mol to ~170 kcal/mol. See `modules/ml_pes_fixed.py` for the authoritative implementation.
 - **Coulomb matrix descriptor**: Simple upper-triangle of `Z_i*Z_j/r_ij` (off-diagonal) and `0.5*Z_i^2.4` (diagonal). Robust but not permutation-invariant — atom ordering must be consistent.
