@@ -68,6 +68,49 @@ def masses():
     return np.array([MASS[s] for s in SYMBOLS])
 
 
+# ------------------------------------------------------------------------------------------------ batched geometry
+def _ang_b(a, b, c):
+    u, v = a - b, c - b
+    cos = (u * v).sum(-1) / (torch.linalg.norm(u, dim=-1) * torch.linalg.norm(v, dim=-1))
+    return torch.arccos(cos.clamp(-1 + 1e-12, 1 - 1e-12))                       # radians
+
+
+def _dih_b(a, b, c, d):
+    b0, b1, b2 = a - b, c - b, d - c
+    n1, n2 = torch.linalg.cross(b0, b1, dim=-1), torch.linalg.cross(b1, b2, dim=-1)
+    m1 = torch.linalg.cross(n1, b1 / torch.linalg.norm(b1, dim=-1, keepdim=True), dim=-1)
+    return torch.atan2((m1 * n2).sum(-1), (n1 * n2).sum(-1))
+
+
+_COORD_B = {
+    'r_OO': lambda R: torch.linalg.norm(R[:, 2] - R[:, 1], dim=-1),
+    'a_COO': lambda R: torch.rad2deg(_ang_b(R[:, 0], R[:, 1], R[:, 2])),
+    'r_CO': lambda R: torch.linalg.norm(R[:, 1] - R[:, 0], dim=-1),
+    'a_HCO': lambda R: torch.rad2deg(0.5 * (_ang_b(R[:, 3], R[:, 0], R[:, 1]) + _ang_b(R[:, 4], R[:, 0], R[:, 1]))),
+    'r_CH': lambda R: 0.5 * (torch.linalg.norm(R[:, 3] - R[:, 0], dim=-1) + torch.linalg.norm(R[:, 4] - R[:, 0], dim=-1)),
+}
+
+
+def _restraint_batch(R, terms):
+    """diabml.dynamics.ch2oo.RestrainedSurface.restraint_energy for a batch R (M, 5, 3)."""
+    U = torch.zeros(R.shape[0], dtype=R.dtype)
+    for kind, idx, x0, k in terms:
+        if kind == 'bond':
+            U = U + 0.5 * k * (torch.linalg.norm(R[:, idx[0]] - R[:, idx[1]], dim=-1) - x0) ** 2
+        elif kind == 'angle':
+            U = U + 0.5 * k * (_ang_b(*(R[:, i] for i in idx)) - x0) ** 2
+        elif kind == 'bond_diff':
+            (a, b), (c, d) = idx
+            U = U + 0.5 * k * (torch.linalg.norm(R[:, a] - R[:, b], dim=-1)
+                               - torch.linalg.norm(R[:, c] - R[:, d], dim=-1) - x0) ** 2
+        elif kind == 'angle_diff':
+            a, b = idx
+            U = U + 0.5 * k * (_ang_b(*(R[:, i] for i in a)) - _ang_b(*(R[:, i] for i in b)) - x0) ** 2
+        else:
+            U = U + k * (1 - torch.cos(_dih_b(*(R[:, i] for i in idx)) - x0))
+    return U
+
+
 # ------------------------------------------------------------------------------------------------ the surface
 class PhotoSurface:
     """One learned matrix (not an ensemble average: eigenvectors must come from a single matrix) on planar CH2OO,
@@ -136,6 +179,38 @@ class PhotoSurface:
         lam, V = _normal_modes(atoms, delta)
         return 521.47 * np.sign(lam) * np.sqrt(np.abs(lam)), V
 
+    def model_s0(self, Rt):
+        """Lowest eigenvalue of the model's matrix alone (no restraints) at one geometry (torch, differentiable)."""
+        return torch.linalg.eigvalsh(self.surface.surface.matrix(Rt))[0]
+
+    def mode_fractions(self, R, V, lam):
+        """For each mass-weighted normal mode j (columns of V, eigenvalues lam in eV/(amu A^2)): the fraction of its
+        curvature that comes from the learned surface rather than from the C-H frame restraints,
+        v_j^T H_model v_j / lam_j. Modes near 1 are the molecule's (r_OO, a_COO, r_CO, ...); near 0, spectators."""
+        Rt = torch.tensor(np.asarray(R, float), dtype=torch.float64)
+        H = torch.autograd.functional.hessian(lambda x: self.model_s0(x.reshape(5, 3)), Rt.reshape(-1)).numpy()
+        m = np.repeat(self.m, 3)
+        Hm = H / np.sqrt(np.outer(m, m))
+        num = np.einsum('ij,ik,kj->j', V, Hm, V)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            return np.where(np.abs(lam) > 1e-10, num / lam, 0.0)
+
+    def energies_forces_batch(self, P, state=0):
+        """Restrained energies (eV) and forces (eV/A) of one adiabatic state for positions P (M, 5, 3), in one
+        batched evaluation (for path-integral sampling)."""
+        Rt = torch.tensor(np.asarray(P, float), dtype=torch.float64, requires_grad=True)
+        X = torch.stack([_COORD_B[n](Rt) for n in self.names], 1)
+        E = torch.linalg.eigvalsh(self.model.matrix_t(X))[:, state] + _restraint_batch(Rt, self.surface.terms)
+        F, = torch.autograd.grad(E.sum(), Rt)
+        return E.detach().numpy(), -F.numpy()
+
+    def asymptote_positions(self, R, r_oo=8.0):
+        """R with the terminal O moved along the O-O bond to r_oo (the CH2O fragment unchanged)."""
+        R = np.array(R, float)
+        b = R[O2_] - R[O1_]
+        R[O2_] = R[O1_] + b / np.linalg.norm(b) * r_oo
+        return R
+
     def lab_frame(self, X, R):
         """3x3 rotation taking the model's molecular frame (diabml.geometry.ch2oo_xyz: O1 at the origin, C on -x,
         molecule in xy) onto the Cartesian geometry R (Kabsch); transition moments rotate with it."""
@@ -150,23 +225,121 @@ class PhotoSurface:
 
 
 # ------------------------------------------------------------------------------------------------ Wigner sampling
-def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005):
-    """n geometries and velocities from the harmonic v = 0 Wigner distribution of S0 at its minimum R0.
-    Modes below min_cm (translations, rotations) are left out. Returns positions (n, 5, 3), velocities (n, 5, 3)
-    in A/fs, the frequencies (cm-1) and the harmonic zero-point energy (eV) of the sampled modes."""
+def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005, temperature=0.0, modes='model', frac_min=0.05):
+    """n geometries and velocities from the harmonic Wigner distribution of S0 at its minimum R0.
+
+    Each sampled mode j gets independent Gaussian Q_j, P_j (mass-weighted) with
+        <Q_j^2> = hbar / (2 omega_j) coth(hbar omega_j / 2 k T),   <P_j^2> = hbar omega_j / 2 coth(...)
+    (v = 0 at T = 0). modes = 'model': only the modes whose curvature comes mostly (above frac_min) from the learned
+    surface; the C-H frame modes, which only the restraints hold, start at rest (their zero-point energy would be
+    fictitious and could leak into the reaction). modes = 'all': every mode above min_cm.
+    Returns positions (n, 5, 3), velocities (n, 5, 3) A/fs, all frequencies (cm-1), the model fraction of each
+    mode, the sampled frequencies and their harmonic zero-point energy (eV)."""
     nu, V = ps.normal_modes(R0, delta)
+    lam = np.sign(nu) * (nu / 521.47) ** 2
+    frac = ps.mode_fractions(R0, V, lam)
     m = np.repeat(ps.m, 3)
-    vib = np.where(nu > min_cm)[0]
+    keep = nu > min_cm
+    if modes == 'model':
+        keep &= frac > frac_min
+    vib = np.where(keep)[0]
     w = nu[vib] / EV_CM / HBAR_EV_FS                           # angular frequency, 1/fs
-    sq = np.sqrt(HBAR_EV_FS / (2 * w) / AMU_A2_FS2_EV)         # sd of Q (amu^1/2 A)
-    sp = np.sqrt(HBAR_EV_FS * w / 2 / AMU_A2_FS2_EV)           # sd of P (amu^1/2 A / fs)
+    if temperature and temperature > 0:
+        x = nu[vib] / EV_CM / (8.617333262e-5 * float(temperature))
+        cth = 1.0 / np.tanh(0.5 * x)
+    else:
+        cth = np.ones(len(vib))
+    sq = np.sqrt(HBAR_EV_FS / (2 * w) * cth / AMU_A2_FS2_EV)   # sd of Q (amu^1/2 A)
+    sp = np.sqrt(HBAR_EV_FS * w / 2 * cth / AMU_A2_FS2_EV)     # sd of P (amu^1/2 A / fs)
     Q = rng.standard_normal((n, len(vib))) * sq
     Pm = rng.standard_normal((n, len(vib))) * sp
     L = V[:, vib] / np.sqrt(m)[:, None]                        # mass-weighted -> Cartesian
     pos = np.asarray(R0, float)[None] + (Q @ L.T).reshape(n, 5, 3)
     vel = (Pm @ L.T).reshape(n, 5, 3)
-    return {'positions': pos, 'velocities': vel, 'freq_cm': nu, 'sampled_cm': nu[vib],
-            'zpe_eV': float(0.5 * np.sum(nu[vib]) / EV_CM)}
+    return {'positions': pos, 'velocities': vel, 'freq_cm': nu, 'model_fraction': frac, 'sampled_cm': nu[vib],
+            'zpe_eV': float(0.5 * np.sum(nu[vib]) / EV_CM), 'temperature_K': float(temperature or 0.0),
+            'modes': modes}
+
+
+def product_zpe(ps, R0, state=0, min_cm=100.0, frac_min=0.05, delta=0.005):
+    """Harmonic zero-point energy (eV) of the CH2O product's modes that the learned surface describes, with the
+    O atom at 8 A; and those frequencies (cm-1). The classical available energy of a trajectory includes it,
+    but quantum mechanically it stays in the product: subtract it to compare with E_avl = h nu - D0."""
+    from .ase_calc import DiabmlCalculator
+    from .ir import _normal_modes
+    Ra = ps.asymptote_positions(R0)
+    atoms = ps.atoms0.copy()
+    atoms.positions = Ra
+    atoms.calc = DiabmlCalculator(ps.surface, state=state, couplings=False)
+    lam, V = _normal_modes(atoms, delta)
+    nu = 521.47 * np.sign(lam) * np.sqrt(np.abs(lam))
+    frac = ps.mode_fractions(Ra, V, lam)
+    sel = (nu > min_cm) & (frac > frac_min)
+    return float(0.5 * nu[sel].sum() / EV_CM), nu[sel]
+
+
+def co_stretch_action(ps, R, v, state, r_grid=None):
+    """Vibrational action n of the product's C-O stretch at the end of a trajectory (positions R, velocities v A/fs,
+    adiabatic state): E_CO = p^2 G / 2 + V(r_CO) - min V along r_CO (other coordinates as they are; Wilson G
+    for the C-O bond), omega from the curvature at the minimum, n = E_CO / (hbar omega) - 1/2.
+    Returns (n, E_CO eV, hbar omega eV), or None if r_CO is not a model coordinate."""
+    if 'r_CO' not in ps.names:
+        return None
+    j = ps.names.index('r_CO')
+    Rt = torch.tensor(np.asarray(R, float), dtype=torch.float64, requires_grad=True)
+    r = torch.linalg.norm(Rt[O1_] - Rt[C_])
+    g, = torch.autograd.grad(r, Rt)
+    g = g.numpy()
+    G = float(np.sum(g * g / ps.m[:, None]))                       # 1/amu
+    rdot = float(np.sum(g * np.asarray(v, float)))                # A/fs
+    kin = 0.5 * rdot ** 2 / G * AMU_A2_FS2_EV                      # eV
+    x = ps.coords(R)
+    rg = np.linspace(1.05, 1.55, 101) if r_grid is None else r_grid
+    X = np.repeat(x[None], len(rg), 0)
+    X[:, j] = rg
+    with torch.no_grad():
+        M = ps.model.matrix(X)
+        M = M.detach().numpy() if isinstance(M, torch.Tensor) else np.asarray(M)
+    Vr = np.linalg.eigvalsh(M)[:, state]
+    i = int(np.argmin(Vr))
+    i = min(max(i, 2), len(rg) - 3)
+    c = np.polyfit(rg[i - 2:i + 3] - rg[i], Vr[i - 2:i + 3], 2)
+    k = 2 * c[0]                                                    # eV / A^2
+    if k <= 0:
+        return None
+    hw = HBAR_EV_FS * np.sqrt(k * G / AMU_A2_FS2_EV)
+    E = kin + float(np.interp(x[j], rg, Vr) - Vr.min())
+    return float(E / hw - 0.5), float(E), float(hw)
+
+
+def pimd_positions(ps, R0, rng, beads=32, temperature=150.0, n_chains=8, equil_steps=1000, steps=4000, every=20,
+                   dt=0.25, max_samples=20000, log=None):
+    """Bead positions from path-integral MD (PIMD, PILE-L thermostat; diabml.dynamics.rpmd.RingPolymer) on the
+    restrained S0 surface: samples of the exact quantum Boltzmann distribution of positions at `temperature`,
+    anharmonicity included (at 150 K the molecule is in v = 0 of every mode the surface describes). n_chains
+    independent ring polymers, every bead of every `every`-th step after equilibration, at most max_samples
+    (random subset). Positions only: the vertical spectrum needs nothing else."""
+    from .rpmd import RingPolymer
+    rp = RingPolymer(ps.m, beads, temperature, lambda X: ps.energies_forces_batch(X, 0))
+    q, p = rp.initial(R0, n_chains, rng)
+    t0 = time.time()
+    q, p = rp.run(q, p, equil_steps, dt, gamma0=0.01, lam=1.0, rng=rng)
+    if log:
+        log(f'PIMD: {n_chains} chains x {beads} beads at {temperature:g} K, equilibrated {equil_steps} steps '
+            f'({time.time() - t0:.0f} s)')
+    out, Es = [], []
+    E, F = rp.forces(q)
+    for i in range(int(steps)):
+        q, p, E, F = rp.step(q, p, F, dt, 0.01, 1.0, rng)
+        if (i + 1) % every == 0:
+            out.append(q.reshape(-1, 5, 3).copy())
+            Es.append(E.mean())
+    P = np.concatenate(out)
+    if len(P) > max_samples:
+        P = P[rng.choice(len(P), max_samples, replace=False)]
+    if log:
+        log(f'PIMD: {len(out)} snapshots -> {len(P)} bead geometries ({time.time() - t0:.0f} s)')
+    return P
 
 
 # ------------------------------------------------------------------------------------------------ spectrum
@@ -331,7 +504,7 @@ def run_fssh(ps, R0, V0, state, dt=0.2, t_max=300.0, r_diss=4.0, decoherence=0.1
         if x[iOO] > r_diss:
             tker, uvec = fragment_recoil(R, v, m)
             out = {'outcome': 'dissociated', 't_end': t, 'state': k, 'tker_eV': tker, 'recoil': uvec.tolist(),
-                   'coords_end': x.tolist()}
+                   'coords_end': x.tolist(), 'R_end': R.tolist(), 'v_end': v.tolist()}
             break
     Etot = s['E'][k] + kinetic(v, m)
     out.update({'hops': hops, 'frustrated': frustrated, 'final_state': k, 'drift_eV': float(Etot - E0),

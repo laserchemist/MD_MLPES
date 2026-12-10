@@ -112,12 +112,14 @@ DEFAULTS = {
     },
     'uv_dyn': {                     # UV band, steps 7-8 (diabml/workflow/uv_dyn.py): ensemble spectrum and FSSH
         'tdm_kind': 'diabatic',     # transition moments from models/tdm_<kind>.pt (diabatic: through the eigenvectors)
-        'n_samples': 2000,          # Wigner samples of S0 (v = 0, harmonic)
+        'n_samples': 5000,          # Wigner samples of S0 (harmonic; v = 0 at 0 K)
+        'temperatures_K': [0.0, 295.0],   # spectra at these temperatures (Beames: jet; Ting: room T); the first seeds uv_fssh
+        'sample_modes': 'model',    # model: only modes the surface describes get zero-point energy (C-H frame at rest); all
         'min_cm': 100.0,            # normal modes below this are not sampled (translations, rotations)
         'seed': 0,
         'broadening_eV': 0.05,      # Gaussian standard deviation per sample
         'E_min_eV': 2.4, 'E_max_eV': 6.0,
-        'wavelengths_nm': [355.0, 389.0],   # FSSH excitation wavelengths (Vansco 2017 VMI: 364-417 nm; 308, 330, 355 nm)
+        'wavelengths_nm': [308.0, 355.0, 363.69, 372.10, 380.40, 388.86, 397.08, 408.69, 417.29],   # Vansco 2017
         'align': 'peak',            # peak: shift the model's band onto the 335 nm peak before choosing starts; none
         'window_eV': 0.05,          # starts: bright-state vertical energy within this of the photon energy
         'n_traj': 50,               # trajectories per wavelength
@@ -128,6 +130,9 @@ DEFAULTS = {
         'reverse_frustrated': False,
         'record_every': 5,          # steps between stored points of each trajectory
         'jobs': 4,                  # processes (one thread each)
+        'gb_fwhm': 0.1,             # Gaussian binning width (quanta) for the H2CO C-O stretch
+        'pimd': {'beads': 32, 'temperature_K': 150.0, 'n_chains': 8, 'equil_steps': 1000, 'steps': 4000,
+                 'every': 20, 'dt_fs': 0.25, 'max_samples': 20000},   # uv_pimd: path-integral positions for the band
     },
     'audit': {
         'orca': '',                 # ORCA folder or executable (or --orca, or the ORCA_PATH environment variable)

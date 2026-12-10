@@ -79,17 +79,58 @@ def experimental_bands():
 
 
 # ------------------------------------------------------------------------------------------------ uv_spectrum
-def stage_uv_spectrum(run):
-    from ..dynamics.photo import band_stats, ensemble_spectrum, oscillator_strength, wigner_ensemble
-    from ..tdm import DEBYE, eigenvectors, load_tdm
-    run.threads()
-    uc, dc = _uv(run), _dyn(run)
-    ps, ref = _photo_surface(run)
-    kind = dc['tdm_kind']
+def _tdm_model(run):
+    from ..tdm import load_tdm
+    kind = _dyn(run)['tdm_kind']
     tpath = run.p('models', f'tdm_{kind}.pt')
     if not tpath.exists():
         raise SystemExit(f'{tpath} not found: run tdm_fit first')
-    tdm = load_tdm(tpath)
+    return kind, load_tdm(tpath)
+
+
+def vertical_properties(ps, kind, tdm, P):
+    """Model coordinates X, vertical energies dE (N, ns - 1), transition moments mu_0k (N, ns - 1, 2) a.u. and
+    oscillator strengths f (N, ns - 1) at positions P (N, 5, 3)."""
+    from ..dynamics.photo import oscillator_strength
+    from ..tdm import eigenvectors
+    X, E, _ = ps.batch(P)
+    MU = tdm.adiabatic(X, eigenvectors(ps.model, X)) if kind == 'diabatic' else tdm.adiabatic(X)
+    ns = ps.n_states
+    dE = E[:, 1:ns] - E[:, [0]]
+    mu0 = MU[:, 0, 1:ns, :]
+    return X, dE, mu0, oscillator_strength(dE, mu0)
+
+
+def _spectrum(dE, f, Eg, delta):
+    from ..dynamics.photo import ensemble_spectrum
+    sig_k = np.array([ensemble_spectrum(dE[:, j], f[:, j], Eg, delta) for j in range(dE.shape[1])])
+    return sig_k.sum(0), sig_k
+
+
+def _ting_compare(exp, Eg, sig, shift):
+    if 'ting2014' not in exp:
+        return None
+    lam, sy = exp['ting2014']
+    Ee = EV_NM / lam
+    o = np.argsort(Ee)
+    sel = (Eg >= Ee.min()) & (Eg <= Ee.max())
+    h = Ee[sy >= sy.max() / 2]
+    return {'peak_nm': float(lam[np.argmax(sy)]), 'sigma_peak_cm2': float(sy.max()),
+            'fwhm_eV': float(h.max() - h.min()),
+            'f_over_digitized_range': float(np.trapezoid(sy[o], Ee[o]) / 1.0975e-16),
+            'range_nm': [float(lam.min()), float(lam.max())],
+            'model_f_same_range': float(np.trapezoid(sig[sel], Eg[sel]) / 1.0975e-16),
+            'model_sigma_340nm_cm2': float(np.interp(EV_NM / 340.0, Eg, sig)),
+            'model_shifted_sigma_340nm_cm2': float(np.interp(EV_NM / 340.0 - shift, Eg, sig))}
+
+
+def stage_uv_spectrum(run):
+    from ..dynamics.photo import band_stats, wigner_ensemble
+    from ..tdm import DEBYE
+    run.threads()
+    uc, dc = _uv(run), _dyn(run)
+    ps, ref = _photo_surface(run)
+    kind, tdm = _tdm_model(run)
     kb = bright_state(run)
     ns = ps.n_states
     t0 = time.time()
@@ -98,88 +139,143 @@ def stage_uv_spectrum(run):
     run.log(f'S0 minimum of {uc["model"]} member {uc["member"]}: '
             + ', '.join(f'{n} {v:.3f}' for n, v in zip(ps.names, x0)))
     rng = np.random.default_rng(int(dc['seed']))
-    ens = wigner_ensemble(ps, R0, int(dc['n_samples']), rng, min_cm=float(dc['min_cm']))
-    run.log(f'Wigner ensemble: {dc["n_samples"]} samples, modes ' + ', '.join(f'{v:.0f}' for v in ens['sampled_cm'])
-            + f' cm-1, harmonic ZPE {ens["zpe_eV"]:.3f} eV (restrained C-H frame modes included)')
-    X, E, U = ps.batch(ens['positions'])
-    if kind == 'diabatic':
-        Ue = eigenvectors(ps.model, X)
-        MU = tdm.adiabatic(X, Ue)
-    else:
-        MU = tdm.adiabatic(X)
-    dE = E[:, 1:ns] - E[:, [0]]
-    mu0 = MU[:, 0, 1:ns, :]                                              # (N, ns - 1, 2) a.u.
-    f = oscillator_strength(dE, mu0)
-    mu_lab = np.zeros((len(X), ns - 1, 3))
-    for i in range(len(X)):
-        Rot = ps.lab_frame(X[i], ens['positions'][i])
-        mu_lab[i] = np.c_[mu0[i], np.zeros(ns - 1)] @ Rot.T
-    lo, hi = ref.coords.min(0), ref.coords.max(0)
-    inside = np.all((X >= lo) & (X <= hi), 1)
-    run.log(f'{inside.mean() * 100:.1f} % of the samples inside the range of the reference data')
     Eg = np.arange(float(dc['E_min_eV']), float(dc['E_max_eV']), 0.002)
     delta = float(dc['broadening_eV'])
-    sig_k = np.array([ensemble_spectrum(dE[:, j], f[:, j], Eg, delta) for j in range(ns - 1)])
-    sig = sig_k.sum(0)
-    st = band_stats(Eg, sig)
-    shift = EV_NM / EXP['peak_nm'] - st['peak_eV']
-    res = {'model': uc['model'], 'member': int(uc['member']), 'tdm_kind': kind, 'bright_state': kb,
-           'n_samples': int(len(X)), 'broadening_eV': delta, 'minimum': dict(zip(ps.names, map(float, x0))),
-           'zpe_eV': ens['zpe_eV'], 'sampled_modes_cm': ens['sampled_cm'].tolist(),
-           'inside_data_fraction': float(inside.mean()), 'band': st,
-           'per_state_f_mean': {f'S{k}': float(f[:, k - 1].mean()) for k in range(1, ns)},
-           'bright_vertical_eV': {'mean': float(dE[:, kb - 1].mean()), 'sd': float(dE[:, kb - 1].std())},
-           'bright_mu_debye_mean': float(np.linalg.norm(mu0[:, kb - 1], axis=-1).mean() * DEBYE),
-           'shift_to_experiment_eV': float(shift),
-           'experiment': {'peak_nm': EXP['peak_nm'], 'source': 'Beames et al. 2012 (jet-cooled)'}}
     exp = experimental_bands()
-    if 'ting2014' in exp:
-        lam, sy = exp['ting2014']
-        Ee = EV_NM / lam
-        o = np.argsort(Ee)
-        f_exp = float(np.trapezoid(sy[o], Ee[o]) / 1.0975e-16)
-        sel = (Eg >= Ee.min()) & (Eg <= Ee.max())
-        res['ting2014'] = {'peak_nm': float(lam[np.argmax(sy)]), 'sigma_peak_cm2': float(sy.max()),
-                           'f_over_digitized_range': f_exp,
-                           'range_nm': [float(lam.min()), float(lam.max())],
-                           'model_f_same_range': float(np.trapezoid(sig[sel], Eg[sel]) / 1.0975e-16),
-                           'model_sigma_340nm_cm2': float(np.interp(EV_NM / 340.0, Eg, sig)),
-                           'model_shifted_sigma_340nm_cm2': float(np.interp(EV_NM / 340.0 - shift, Eg, sig))}
-    run.log(f'band: peak {st["peak_eV"]:.3f} eV ({st["peak_nm"]:.0f} nm), FWHM {st["fwhm_eV"]:.2f} eV, '
-            f'sigma_max {st["sigma_peak_cm2"]:.2e} cm^2, f {st["f_integrated"]:.3f}; experiment peak 335 nm '
-            f'(shift {shift:+.3f} eV to match)')
-    if 'ting2014' in res:
-        t = res['ting2014']
-        run.log(f'Ting 2014 (digitized, {t["range_nm"][0]:.0f}-{t["range_nm"][1]:.0f} nm): peak {t["peak_nm"]:.0f} nm, '
-                f'sigma {t["sigma_peak_cm2"]:.2e} cm^2, f {t["f_over_digitized_range"]:.3f}; model over the same '
-                f'range f {t["model_f_same_range"]:.3f}')
-    np.savez_compressed(run.p('data', 'uv_ensemble.npz'), positions=ens['positions'], velocities=ens['velocities'],
-                        coords=X, dE=dE, f=f, mu0_au=mu0, mu_lab_au=mu_lab, R0=R0, names=np.array(ps.names),
-                        freq_cm=ens['freq_cm'], inside=inside, bright_state=kb, shift_eV=shift)
+    temps = [float(T) for T in dc['temperatures_K']] or [0.0]
+    res = {'model': uc['model'], 'member': int(uc['member']), 'tdm_kind': kind, 'bright_state': kb,
+           'n_samples': int(dc['n_samples']), 'broadening_eV': delta, 'minimum': dict(zip(ps.names, map(float, x0))),
+           'sample_modes': dc['sample_modes'], 'temperatures_K': temps, 'by_temperature': {},
+           'experiment': {'peak_nm': EXP['peak_nm'], 'source': 'Beames et al. 2012 (jet-cooled)'}}
+    curves = {}
+    for it, T in enumerate(temps):
+        ens = wigner_ensemble(ps, R0, int(dc['n_samples']), rng, min_cm=float(dc['min_cm']), temperature=T,
+                              modes=dc['sample_modes'])
+        if it == 0:
+            fr = ens['model_fraction']
+            run.log('normal modes (cm-1, share of curvature from the learned surface): ' + ', '.join(
+                f'{v:.0f} ({w:.2f})' for v, w in zip(ens['freq_cm'], fr) if v > float(dc['min_cm'])))
+            run.log(f'sampled ({dc["sample_modes"]}): ' + ', '.join(f'{v:.0f}' for v in ens['sampled_cm'])
+                    + f' cm-1; harmonic ZPE of the sampled modes {ens["zpe_eV"]:.3f} eV')
+        X, dE, mu0, f = vertical_properties(ps, kind, tdm, ens['positions'])
+        sig, sig_k = _spectrum(dE, f, Eg, delta)
+        st = band_stats(Eg, sig)
+        shift = EV_NM / EXP['peak_nm'] - st['peak_eV']
+        lo, hi = ref.coords.min(0), ref.coords.max(0)
+        inside = np.all((X >= lo) & (X <= hi), 1)
+        row = {'band': st, 'shift_to_experiment_eV': float(shift), 'zpe_sampled_eV': ens['zpe_eV'],
+               'coord_sd': dict(zip(ps.names, map(float, X.std(0)))),
+               'inside_data_fraction': float(inside.mean()),
+               'per_state_f_mean': {f'S{k}': float(f[:, k - 1].mean()) for k in range(1, ns)},
+               'bright_vertical_eV': {'mean': float(dE[:, kb - 1].mean()), 'sd': float(dE[:, kb - 1].std())},
+               'bright_mu_debye_mean': float(np.linalg.norm(mu0[:, kb - 1], axis=-1).mean() * DEBYE),
+               'ting2014': _ting_compare(exp, Eg, sig, shift)}
+        res['by_temperature'][f'{T:g}'] = row
+        curves[T] = (sig, sig_k)
+        run.log(f'T = {T:g} K: peak {st["peak_eV"]:.3f} eV ({st["peak_nm"]:.0f} nm), FWHM {st["fwhm_eV"]:.2f} eV, '
+                f'sigma_max {st["sigma_peak_cm2"]:.2e} cm^2, f {st["f_integrated"]:.3f}; shift {shift:+.3f} eV to '
+                f'the 335 nm peak; {inside.mean() * 100:.1f} % inside the data')
+        if it == 0:
+            # the first temperature's ensemble seeds the dynamics (uv_fssh), with moments in each sample's frame
+            mu_lab = np.zeros((len(X), ns - 1, 3))
+            for i in range(len(X)):
+                Rot = ps.lab_frame(X[i], ens['positions'][i])
+                mu_lab[i] = np.c_[mu0[i], np.zeros(ns - 1)] @ Rot.T
+            np.savez_compressed(run.p('data', 'uv_ensemble.npz'), positions=ens['positions'],
+                                velocities=ens['velocities'], coords=X, dE=dE, f=f, mu0_au=mu0, mu_lab_au=mu_lab,
+                                R0=R0, names=np.array(ps.names), freq_cm=ens['freq_cm'], inside=inside,
+                                bright_state=kb, shift_eV=shift, temperature_K=T)
+            first = (X, dE[:, kb - 1], f[:, kb - 1], sig, sig_k, shift)
+    t = res['by_temperature'][f'{temps[0]:g}']
+    res.update({'band': t['band'], 'shift_to_experiment_eV': t['shift_to_experiment_eV'], 'ting2014': t['ting2014']})
+    if t['ting2014']:
+        g = t['ting2014']
+        run.log(f'Ting 2014 (digitized, room temperature): peak {g["peak_nm"]:.0f} nm, FWHM {g["fwhm_eV"]:.2f} eV, '
+                f'sigma {g["sigma_peak_cm2"]:.2e} cm^2, f {g["f_over_digitized_range"]:.3f}')
     run.p('results', 'uv_spectrum.json').write_text(json.dumps(res, indent=1))
-    hdr = 'E_eV,nm,sigma_cm2,' + ','.join(f'sigma_S{k}_cm2' for k in range(1, ns))
-    np.savetxt(run.p('tables', 'uv_spectrum.csv'), np.c_[Eg, EV_NM / Eg, sig, sig_k.T], delimiter=',', header=hdr,
-               comments='')
-    _figure_spectrum(run, Eg, sig, sig_k, shift, exp, X, dE[:, kb - 1], f[:, kb - 1], ps.names, kb)
-    run.log(f'wrote data/uv_ensemble.npz, results/uv_spectrum.json, tables/uv_spectrum.csv, '
+    cols = [Eg, EV_NM / Eg] + [curves[T][0] for T in temps] + list(curves[temps[0]][1])
+    hdr = 'E_eV,nm,' + ','.join(f'sigma_{T:g}K_cm2' for T in temps) + ',' + ','.join(
+        f'sigma_S{k}_{temps[0]:g}K_cm2' for k in range(1, ns))
+    np.savetxt(run.p('tables', 'uv_spectrum.csv'), np.c_[tuple(cols)], delimiter=',', header=hdr, comments='')
+    X, dEb, fb, sig, sig_k, shift = first
+    _figure_spectrum(run, Eg, {T: curves[T][0] for T in temps}, sig_k, shift, exp, X, dEb, fb, ps.names, kb)
+    run.log(f'wrote data/uv_ensemble.npz ({temps[0]:g} K), results/uv_spectrum.json, tables/uv_spectrum.csv, '
             f'figures/UV5_spectrum.png ({time.time() - t0:.0f} s)')
 
 
-def _figure_spectrum(run, Eg, sig, sig_k, shift, exp, X, dEb, fb, names, kb):
+def stage_uv_pimd(run):
+    """Spectrum from path-integral (PIMD) bead positions: the anharmonic quantum distribution of S0 positions, as
+    a check on the harmonic Wigner ensemble of uv_spectrum."""
+    from ..dynamics.photo import band_stats, pimd_positions
+    run.threads()
+    dc = _dyn(run)
+    pc = dc['pimd']
+    ps, ref = _photo_surface(run)
+    kind, tdm = _tdm_model(run)
+    kb = bright_state(run)
+    rng = np.random.default_rng(int(dc['seed']) + 7)
+    R0 = ps.minimize()
+    P = pimd_positions(ps, R0, rng, beads=int(pc['beads']), temperature=float(pc['temperature_K']),
+                       n_chains=int(pc['n_chains']), equil_steps=int(pc['equil_steps']), steps=int(pc['steps']),
+                       every=int(pc['every']), dt=float(pc['dt_fs']), max_samples=int(pc['max_samples']), log=run.log)
+    X, dE, mu0, f = vertical_properties(ps, kind, tdm, P)
+    Eg = np.arange(float(dc['E_min_eV']), float(dc['E_max_eV']), 0.002)
+    sig, sig_k = _spectrum(dE, f, Eg, float(dc['broadening_eV']))
+    st = band_stats(Eg, sig)
+    shift = EV_NM / EXP['peak_nm'] - st['peak_eV']
+    exp = experimental_bands()
+    res = {'pimd': pc, 'n_geometries': int(len(P)), 'band': st, 'shift_to_experiment_eV': float(shift),
+           'coord_mean': dict(zip(ps.names, map(float, X.mean(0)))),
+           'coord_sd': dict(zip(ps.names, map(float, X.std(0)))),
+           'bright_vertical_eV': {'mean': float(dE[:, kb - 1].mean()), 'sd': float(dE[:, kb - 1].std())},
+           'ting2014': _ting_compare(exp, Eg, sig, shift)}
+    wig = None
+    wpath = run.p('results', 'uv_spectrum.json')
+    if wpath.exists():
+        w = json.loads(wpath.read_text())
+        wig = w.get('by_temperature', {}).get(f'{float(w["temperatures_K"][0]):g}') if 'by_temperature' in w else None
+        if wig:
+            res['wigner'] = {'band': wig['band'], 'coord_sd': wig['coord_sd'], 'bright_vertical_eV':
+                             wig['bright_vertical_eV']}
+    run.log(f'PIMD band: peak {st["peak_eV"]:.3f} eV ({st["peak_nm"]:.0f} nm), FWHM {st["fwhm_eV"]:.2f} eV, '
+            f'sigma_max {st["sigma_peak_cm2"]:.2e} cm^2, f {st["f_integrated"]:.3f}; coordinate sd '
+            + ', '.join(f'{n} {v:.4f}' for n, v in res['coord_sd'].items())
+            + (f'; Wigner: peak {wig["band"]["peak_nm"]:.0f} nm, FWHM {wig["band"]["fwhm_eV"]:.2f} eV' if wig else ''))
+    run.p('results', 'uv_spectrum_pimd.json').write_text(json.dumps(res, indent=1))
+    np.savetxt(run.p('tables', 'uv_spectrum_pimd.csv'), np.c_[Eg, EV_NM / Eg, sig], delimiter=',',
+               header='E_eV,nm,sigma_cm2', comments='')
+    curves = {f'PIMD {float(pc["temperature_K"]):g} K': sig}
+    tab = run.p('tables', 'uv_spectrum.csv')
+    if tab.exists():
+        d = np.genfromtxt(tab, delimiter=',', names=True)
+        for nm in d.dtype.names:
+            if nm.startswith('sigma_') and nm.endswith('K_cm2') and '_S' not in nm:
+                curves['Wigner ' + nm[6:-4].replace('K', ' K')] = np.interp(Eg, d['E_eV'], d[nm])
+    _figure_spectrum(run, Eg, curves, None, shift, exp, X, dE[:, kb - 1], f[:, kb - 1], ps.names, kb,
+                     out='UV5b_spectrum_pimd.png', title='B–X band: PIMD positions vs Wigner')
+    run.log('wrote results/uv_spectrum_pimd.json, tables/uv_spectrum_pimd.csv, figures/UV5b_spectrum_pimd.png')
+
+
+def _figure_spectrum(run, Eg, curves, sig_k, shift, exp, X, dEb, fb, names, kb, out='UV5_spectrum.png',
+                     title='B–X band of CH₂OO'):
     plt = W._mpl()
     fig, ax = plt.subplots(1, 2, figsize=(13, 4.8))
     lam = EV_NM / Eg
     a = ax[0]
-    a.plot(lam, sig * 1e17, color='#3D2C58', lw=2.2, label='model (nuclear ensemble)')
-    a.plot(EV_NM / (Eg + shift), sig * 1e17, color='#3D2C58', lw=1.2, ls='--',
-           label=f'model shifted {shift:+.2f} eV')
-    if len(sig_k) > 1:
+    cols = ['#3D2C58', '#B5487A', '#2F6DB5', '#E06C2B']
+    for i, (lab, sig) in enumerate(curves.items()):
+        name = f'model, {lab:g} K' if isinstance(lab, float) else f'model, {lab}'
+        a.plot(lam, sig * 1e17, color=cols[i % 4], lw=2.2 if i == 0 else 1.6, label=name)
+        if i == 0:
+            a.plot(EV_NM / (Eg + shift), sig * 1e17, color=cols[0], lw=1.0, ls='--',
+                   label=f'{name}, shifted {shift:+.2f} eV')
+    if sig_k is not None and len(sig_k) > 1:
         for j, s in enumerate(sig_k):
-            if j + 1 != kb and s.max() > 0.02 * sig.max():
+            if j + 1 != kb and s.max() > 0.02 * max(c.max() for c in curves.values()):
                 a.plot(lam, s * 1e17, lw=1, alpha=0.6, label=f'S0→S{j + 1}')
     if 'ting2014' in exp:
         l, y = exp['ting2014']
-        a.plot(l, y * 1e17, color='k', lw=1.5, label='Ting 2014 (absolute)')
+        a.plot(l, y * 1e17, color='k', lw=1.5, label='Ting 2014 (absolute, room T)')
         ymax = y.max()
         for key, col in (('beames2012', '#C8873A'), ('sheps2013', '#2E9A6B')):
             if key in exp:
@@ -190,16 +286,16 @@ def _figure_spectrum(run, Eg, sig, sig_k, shift, exp, X, dEb, fb, names, kb):
     a.set_xlabel('wavelength (nm)')
     a.set_ylabel('σ (10⁻¹⁷ cm²)')
     a.legend(fontsize=8)
-    a.set_title('B–X band of CH₂OO')
+    a.set_title(title)
     b = ax[1]
     i = names.index('r_OO') if 'r_OO' in names else 0
-    sc = b.scatter(X[:, i], dEb, c=fb, s=6, cmap='viridis')
+    sc = b.scatter(X[:, i], dEb, c=fb, s=4, cmap='viridis')
     fig.colorbar(sc, ax=b, label=f'f(S0→S{kb})')
     b.set_xlabel(f'{names[i]} (Å)')
     b.set_ylabel(f'vertical energy S{kb} (eV)')
-    b.set_title('Wigner samples: reflection of the ground-state spread')
+    b.set_title('samples: reflection of the ground-state spread')
     fig.tight_layout()
-    fig.savefig(run.p('figures', 'UV5_spectrum.png'))
+    fig.savefig(run.p('figures', out))
     plt.close(fig)
 
 
@@ -327,9 +423,20 @@ def analyse_fssh(run, results, z, kb):
     Easym = _asymptotes(ps, z)
     chars = _end_character(ps, results)
     mu = z['mu_lab_au'][:, kb - 1, :]
+    from ..dynamics.photo import co_stretch_action, product_zpe
+    try:
+        zpe_p, nu_p = product_zpe(ps, z['R0'])
+    except Exception as e:                                   # noqa: BLE001  (needs ase; analysis goes on without)
+        run.log(f'product ZPE not computed ({e})')
+        zpe_p, nu_p = 0.0, np.array([])
+    run.log(f'CH2O product: model modes ' + ', '.join(f'{v:.0f}' for v in nu_p) + f' cm-1, ZPE {zpe_p * EV_CM:.0f} cm-1 '
+            '(subtracted from the classical E_avl for the corrected TKER fraction)')
+    gb = float(dc['gb_fwhm'])
     summ = {'bright_state': kb, 'align': dc['align'], 'asymptote_eV': Easym.tolist(),
-            'caveats': ['planar dynamics (A\' states only)', 'classical nuclei carry the sampled zero-point energy '
-                        '(E_avl and TKER include it)', 'FSSH on one ensemble member\'s matrix'],
+            'product_zpe_cm': zpe_p * EV_CM, 'product_model_modes_cm': nu_p.tolist(),
+            'caveats': ['planar dynamics (A\' states only)', 'classical nuclei carry the sampled zero-point energy: '
+                        'tker_fraction_zpe_corrected removes the CH2O product ZPE from E_avl; TKER itself can still '
+                        'hold leaked zero-point energy', 'FSSH on one ensemble member\'s matrix'],
             'experiment': {'beta': [EXP['beta'], EXP['beta_unc']], 'chi_deg': EXP['chi_deg'],
                            'tker_fraction': [EXP['tker_fraction'], EXP['tker_fraction_unc']],
                            'tker_mean_cm': EXP['tker_mean_cm'], 'source': 'Vansco, Li, Lester, JCP 147, 013907 (2017)'},
@@ -349,6 +456,26 @@ def analyse_fssh(run, results, z, kb):
             ch[c] = ch.get(c, 0) + 1
         tker = np.array([r['tker_eV'] for r, _ in diss])
         Eavl = np.array([r['E_tot'] - Easym[r['state']] for r, _ in diss])
+        Eavl_q = Eavl - zpe_p
+        # H2CO C-O stretch quanta: Gaussian binning (Bonnet and Rayez 1997) of the classical action
+        nco = []
+        for r, _ in diss:
+            if 'R_end' in r:
+                o = co_stretch_action(ps, np.array(r['R_end']), np.array(r['v_end']), r['state'])
+                if o is not None:
+                    nco.append(o[0])
+        nco = np.array(nco)
+        if len(nco):
+            vmax = int(max(6, np.ceil(nco.max())))
+            sd = gb / (2 * np.sqrt(2 * np.log(2)))
+            Wgb = np.exp(-0.5 * ((nco[:, None] - np.arange(vmax + 1)[None]) / sd) ** 2)
+            p_gb = Wgb.sum(0) / max(Wgb.sum(), 1e-30)
+            p_sb = np.bincount(np.clip(np.rint(nco), 0, vmax).astype(int), minlength=vmax + 1) / len(nco)
+            co = {'n_traj': int(len(nco)), 'gaussian_binning': p_gb.tolist(), 'standard_binning': p_sb.tolist(),
+                  'gb_effective_traj': float(Wgb.sum()), 'below_zpe_fraction': float(np.mean(nco < -0.5)),
+                  'most_probable_v_gb': int(np.argmax(p_gb)), 'mean_action': float(nco.mean())}
+        else:
+            co = None
         cosx = []
         for r, _ in diss:
             m = mu[r['sample']]
@@ -378,6 +505,10 @@ def analyse_fssh(run, results, z, kb):
                           'median': float(np.median(tker) * EV_CM)} if len(tker) else None),
              'Eavl_cm_mean': float(Eavl.mean() * EV_CM) if len(Eavl) else None,
              'tker_fraction': float(np.mean(tker / np.maximum(Eavl, 1e-6))) if len(tker) else None,
+             'Eavl_zpe_corrected_cm_mean': float(Eavl_q.mean() * EV_CM) if len(Eavl) else None,
+             'tker_fraction_zpe_corrected': (float(np.mean(tker / np.maximum(Eavl_q, 1e-6))) if len(tker) else None),
+             'h2co_internal_cm_mean': float((Eavl_q - tker).mean() * EV_CM) if len(tker) else None,
+             'h2co_co_stretch': co,
              'beta': float(beta), 'beta_se': float(beta_se),
              'chi_deg_from_beta': (float(np.degrees(np.arccos(np.sqrt(np.clip((beta + 1) / 3, 0, 1)))))
                                    if np.isfinite(beta) else None),
@@ -392,6 +523,8 @@ def analyse_fssh(run, results, z, kb):
                 f'final {st}, end structure {ch}; TKER '
                 + (f'{w["tker_cm"]["mean"]:.0f} ± {w["tker_cm"]["sd"]:.0f} cm-1, TKER/E_avl {w["tker_fraction"]:.2f}'
                    if w['tker_cm'] else 'n/a')
+                + (f' (ZPE-corrected {w["tker_fraction_zpe_corrected"]:.2f}, experiment 0.43)' if w['tker_cm'] else '')
+                + (f'; H2CO v(CO) most probable {co["most_probable_v_gb"]} (GB)' if co else '')
                 + f'; beta {beta:.2f} ± {beta_se:.2f} (experiment 0.93 ± 0.04); hops/traj {w["hops_per_traj"]:.1f}; '
                   f'max drift {w["energy_drift_eV_max"] * 1000:.0f} meV')
     np.savetxt(run.p('tables', 'uv_fssh.csv'), np.array(rows, float), delimiter=',', comments='',

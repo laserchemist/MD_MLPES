@@ -13,6 +13,7 @@ targets: Vansco, Li & Lester, *J. Chem. Phys.* **147**, 013907 (2017), and the p
 | 6 | Active learning over the Franck–Condon zone | `init AL --template uv_active`, then `all AL` | a new round, as for any active-learning run |
 | 4–6 | Both lanes at once | `python -m diabml.workflow.uv_parallel RUN AL --cores 8` | all of the above |
 | 7 | Nuclear-ensemble absorption spectrum | `python -m diabml.workflow.ch2oo uv_spectrum RUN` | `data/uv_ensemble.npz`, `results/uv_spectrum.json`, `figures/UV5` |
+| 7b | Band from path-integral (PIMD) positions | `python -m diabml.workflow.ch2oo uv_pimd RUN` | `results/uv_spectrum_pimd.json`, `figures/UV5b` |
 | 8 | Surface hopping from the bright state | `python -m diabml.workflow.ch2oo uv_fssh RUN --jobs 6` | `data/fssh.jsonl`, `results/uv_fssh.json`, `figures/UV6–UV7` |
 
 `RUN` is an energy run folder with `data/refs.npz` (made by this workflow, so it carries `meta['spec']`, the CAS
@@ -127,6 +128,21 @@ model peak at 335 nm. The second panel shows the reflection principle: the verti
 against r(O–O). A classical ensemble gives the envelope only; the weak vibronic structure of the red tail needs the
 wavepacket (step 9).
 
+**Zero-point treatment.**
+- **Which modes get zero-point energy.** With `sample_modes = "model"` (the default), only the normal modes whose
+  curvature comes mainly (> 5 %) from the learned surface are sampled; the log lists each mode's share. The C–H
+  frame modes, which only the restraints hold, start at rest. Their zero-point energy would be fictitious, and in
+  the dynamics it could leak into the reaction coordinate. The model coordinates keep their full spread, because
+  the selected modes carry it.
+- **Temperature.** `temperatures_K` gives one spectrum per temperature, using coth-weighted Wigner widths. The
+  default `[0, 295]` covers the jet-cooled Beames band and the room-temperature Ting band. The first temperature's
+  ensemble seeds `uv_fssh`.
+- **`uv_pimd`** samples the positions from path-integral MD on S0 (`[uv_dyn.pimd]`; 8 chains × 32 beads at 150 K,
+  where every surface mode is in v = 0). This is the exact, anharmonic quantum distribution of positions, which is
+  all a vertical spectrum needs. `UV5b_spectrum_pimd.png` overlays it on the Wigner bands; the difference is the
+  effect of anharmonicity, mostly along the soft O–O stretch. PIMD has no real-time momenta, so the dynamics
+  keeps the Wigner starts.
+
 ### `uv_fssh` (step 8): surface hopping, O(¹D) TKER and β
 For each wavelength in `[uv_dyn] wavelengths_nm`, the stage draws `n_traj` starts from the ensemble. A sample
 qualifies when its bright-state vertical energy is within `window_eV` of the photon energy, and samples are drawn
@@ -151,6 +167,15 @@ appended to `data/fssh.jsonl`, so rerunning the command resumes where it stopped
 - hops per trajectory and the largest energy drift;
 - TKER of O against CH₂O (cm⁻¹), and TKER / E_avl, where E_avl = total energy − the channel's asymptote;
 - β = 2⟨P₂(cos χ)⟩, with χ between μ₀B at t = 0 (rotated into that sample's frame) and the O recoil velocity.
+
+Two more outputs address the zero-point energy:
+- **Corrected TKER fraction.** `tker_fraction_zpe_corrected` uses E_avl minus the harmonic zero-point energy of
+  the CH₂O product's model modes (`product_zpe`). Classical trajectories count that energy as available, but
+  quantum mechanically it stays in the product. `h2co_internal_cm_mean` is the corrected E_avl minus TKER.
+- **H₂CO C–O stretch quanta.** `h2co_co_stretch` bins the classical action of the C–O stretch at the end of each
+  trajectory, both with Gaussian binning (Bonnet and Rayez; width `gb_fwhm`) and with standard rounding. It also
+  reports the fraction of trajectories that end below the zero-point level. Vansco find about two quanta most
+  probable at 417 nm.
 
 These are compared with Vansco 2017: β = 0.93(4), χ = 37(1)°, TKER / E_avl = 0.43(3), and ⟨TKER⟩ = 3800 cm⁻¹ at
 389 nm and 3400 cm⁻¹ at 417 nm.

@@ -57,3 +57,51 @@ def test_fragment_recoil_of_a_free_atom():
     M = 30.0
     mu = 16 * M / (16 + M)
     assert abs(tker - 0.5 * mu * 1e-4 * P.AMU_A2_FS2_EV) < 1e-12 and np.allclose(u, [1, 0, 0])
+
+
+class _Stub(torch.nn.Module if False else object):
+    """A 5x5 matrix model of (r_OO, a_COO, r_CO): harmonic S0, flat excited diagonals, small couplings."""
+    n_states = 4
+    meta = {'coord_names': ['r_OO', 'a_COO', 'r_CO'], 'fixed_coordinates': {'r_CH': 1.08, 'a_HCO': 120.0}}
+
+    def matrix_t(self, X):
+        import torch
+        X = torch.as_tensor(X, dtype=torch.float64)
+        e0 = (0.5 * 20.0 * (X[:, 0] - 1.35) ** 2 + 0.5 * 2.0 * torch.deg2rad(X[:, 1] - 117.0) ** 2
+              + 0.5 * 60.0 * (X[:, 2] - 1.27) ** 2)
+        d = torch.stack([e0, e0 + 3.0, e0 + 4.0, e0 + 5.0, e0 + 9.0], 1)
+        M = torch.diag_embed(d)
+        off = 0.05 * torch.ones(5, 5, dtype=torch.float64) - 0.05 * torch.eye(5, dtype=torch.float64)
+        return M + off[None]
+
+    def matrix(self, X):
+        return self.matrix_t(X).detach().numpy()
+
+
+import torch  # noqa: E402
+
+
+def test_mode_selection_batch_forces_and_co_action():
+    pytest = __import__('pytest')
+    pytest.importorskip('ase')
+    st = _Stub()
+    ps = P.PhotoSurface(st, st.meta['coord_names'], st.meta['fixed_coordinates'])
+    R0 = ps.minimize()
+    assert np.allclose(ps.coords(R0), [1.35, 117.0, 1.27], atol=2e-2)
+    rng = np.random.default_rng(0)
+    a = P.wigner_ensemble(ps, R0, 2000, rng, modes='all')
+    m = P.wigner_ensemble(ps, R0, 2000, rng, modes='model')
+    assert m['zpe_eV'] < a['zpe_eV'] and len(m['sampled_cm']) >= 3
+    Xa, _, _ = ps.batch(a['positions'])
+    Xm, _, _ = ps.batch(m['positions'])
+    assert np.allclose(Xa.std(0), Xm.std(0), rtol=0.15)          # the model coordinates keep their spread
+    t = P.wigner_ensemble(ps, R0, 2000, rng, temperature=1000.0)
+    assert t['zpe_eV'] == m['zpe_eV'] and ps.batch(t['positions'])[0][:, 1].std() > Xm[:, 1].std()
+    E, F = ps.energies_forces_batch(a['positions'][:8])
+    s = ps.solve(a['positions'][3])
+    assert abs(E[3] - s['E'][0]) < 1e-10 and np.abs(F[3] - s['F'][0]).max() < 1e-8
+    Ra = ps.asymptote_positions(R0)
+    n, Eco, hw = P.co_stretch_action(ps, Ra, np.zeros((5, 3)), 0)
+    assert abs(n + 0.5) < 1e-3 and Eco < 1e-4 and 0.1 < hw < 0.4
+    zpe, nu = P.product_zpe(ps, R0)
+    assert len(nu) >= 1 and abs(zpe - 0.5 * nu.sum() / P.EV_CM) < 1e-12
