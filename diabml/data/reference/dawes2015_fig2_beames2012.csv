@@ -1,0 +1,35 @@
+# Digitized from R. Dawes, B. Jiang, H. Guo, UV Absorption Spectrum and Photodissociation Channels of the Simplest Criegee Intermediate (CH2OO), J. Am. Chem. Soc. 137, 50-53 (2015), doi:10.1021/ja510736d, Fig. 2.
+# Source of this trace: J. M. Beames, F. Liu, L. Lu, M. I. Lester, J. Am. Chem. Soc. 134, 20045 (2012) (jet-cooled UV depletion; squares with error bars).
+# Axis calibration (pixels of the 693 x 520 figure image): x: pixel 100.5 = 250.0, pixel 669.5 = 500.0; y: pixel 390.5 = 0.0, pixel 22.5 = 1.2; 0.439 nm per pixel.
+# Cross section normalised to 1 at the band maximum, as drawn (arb. units). Absolute scale: sigma(340 nm) = 1.23e-17 cm^2 (Ting et al. 2014); see diabml.digitize.absolute_scale.
+# Square markers found by template density (diabml.digitize.find_squares); x, y = marker centre. About 30 of the roughly 40 markers are recovered; the two at 408 and 410 nm may be blobs of the Ting line: markers buried in clusters near 280-305 nm and 375-385 nm merge or are missed. Error bars are not digitized. Use the original paper for quantitative work. fill = fraction of the 10 x 10 px window that is dark (1 = clean marker).
+# wavelength_nm,cross_section_norm,fill
+281.20,0.1696,1.00
+282.95,0.1891,1.00
+288.66,0.1761,0.99
+291.74,0.1598,1.00
+295.25,0.2511,1.00
+300.09,0.1696,0.98
+303.60,0.1272,1.00
+307.12,0.4304,0.89
+308.00,0.4598,0.98
+319.42,0.8087,0.98
+319.86,0.8478,1.00
+322.06,0.9326,0.94
+323.81,0.9783,0.95
+329.96,0.7533,0.94
+331.72,0.7761,0.93
+333.04,0.8935,0.98
+335.24,0.9978,0.89
+347.98,0.7141,0.96
+350.18,0.7859,0.98
+351.93,0.6750,0.89
+360.28,0.4207,0.85
+361.60,0.3652,0.91
+374.34,0.2380,0.88
+376.10,0.2022,0.96
+378.30,0.1402,0.91
+380.05,0.1696,1.00
+383.13,0.1435,0.97
+408.17,0.1304,0.95
+410.37,0.1011,0.95
