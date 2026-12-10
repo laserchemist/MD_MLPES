@@ -355,6 +355,14 @@ def analyse_fssh(run, results, z, kb):
             u = np.array(r['recoil'])
             cosx.append(abs(float(m @ u)) / (np.linalg.norm(m) + 1e-30))
         cosx = np.array(cosx)
+        # where the anisotropy comes from: the moment's angle to the initial O-O bond, and the recoil's
+        oo_mu, oo_rec = [], []
+        for r, _ in diss:
+            R = z['positions'][r['sample']]
+            b_ = (R[2] - R[1]) / np.linalg.norm(R[2] - R[1])
+            m = mu[r['sample']]
+            oo_mu.append(np.degrees(np.arccos(min(1.0, abs(float(m @ b_)) / (np.linalg.norm(m) + 1e-30)))))
+            oo_rec.append(np.degrees(np.arccos(min(1.0, abs(float(np.array(r['recoil']) @ b_))))))
         P2 = 0.5 * (3 * cosx ** 2 - 1) if len(cosx) else np.array([])
         beta = 2 * P2.mean() if len(P2) else np.nan
         beta_se = 2 * P2.std(ddof=1) / np.sqrt(len(P2)) if len(P2) > 1 else np.nan
@@ -373,7 +381,9 @@ def analyse_fssh(run, results, z, kb):
              'beta': float(beta), 'beta_se': float(beta_se),
              'chi_deg_from_beta': (float(np.degrees(np.arccos(np.sqrt(np.clip((beta + 1) / 3, 0, 1)))))
                                    if np.isfinite(beta) else None),
-             'chi_deg_median': float(np.degrees(np.arccos(np.median(cosx)))) if len(cosx) else None}
+             'chi_deg_median': float(np.degrees(np.arccos(np.median(cosx)))) if len(cosx) else None,
+             'mu_to_OO_deg_median': float(np.median(oo_mu)) if oo_mu else None,
+             'recoil_to_OO_deg_median': float(np.median(oo_rec)) if oo_rec else None}
         summ['wavelengths'][str(lam)] = w
         rows.append([float(lam), n, len(diss), w['t_diss_fs']['mean'] or np.nan,
                      w['tker_cm']['mean'] if w['tker_cm'] else np.nan, w['tker_fraction'] or np.nan, beta, beta_se,
