@@ -106,6 +106,9 @@ DEFAULTS = {
         'test_fraction': 0.15,      # fixed held-out test set for the eigenvector test
         'seeds': [0, 1, 2],
         'learning_curve': [0.05, 0.1, 0.25, 0.5, 1.0],   # fractions of the non-test points; [] to skip
+        'splits': ['gap', 'r_OO'],  # harder tests besides the random split; [] to skip (diabml.workflow.uv.tdm_split)
+        'gap_fraction': 0.15,       # gap split: fraction of points (smallest adjacent-state gap) held out
+        'split_r_OO': 1.8,          # r_OO split: train at r_OO <= this (Angstrom), test beyond
     },
     'audit': {
         'orca': '',                 # ORCA folder or executable (or --orca, or the ORCA_PATH environment variable)

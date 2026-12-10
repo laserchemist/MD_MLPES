@@ -126,3 +126,25 @@ def test_uv_active_template_and_weights(tmp_path):
     assert d['run']['threads'] == 3 and d['compute']['engine'] == 'pyscf' and d['compute']['jobs'] == 3
     assert d['refs']['file'] == '../energy/data/refs.npz'
     assert 'uv' in C.DEFAULTS and C.DEFAULTS['uv']['model'] == 'production.pt'
+
+
+def test_tdm_splits():
+    from diabml.workflow.config import DEFAULTS
+    from diabml.workflow.uv import summarise_splits, tdm_split
+    rng = np.random.default_rng(0)
+    X = np.c_[rng.uniform(1.2, 3.0, 200), rng.uniform(100, 135, 200)]
+    gaps = np.c_[np.zeros(200), rng.uniform(0.0, 2.0, 200), np.full(200, 3.0), np.full(200, 5.0)]
+    E = np.cumsum(gaps, 1)
+    uc = dict(DEFAULTS['uv'])
+    tr, te, desc = tdm_split('gap', X, E, ['r_OO', 'a_COO'], uc)
+    g = np.diff(E, axis=1).min(1)
+    assert len(np.intersect1d(tr, te)) == 0 and len(tr) + len(te) == 200
+    assert g[te].min() >= uc['min_gap_eV'] and g[te].max() <= np.sort(g[g >= uc['min_gap_eV']])[len(te) - 1] + 1e-12
+    tr, te, _ = tdm_split('r_OO', X, E, ['r_OO', 'a_COO'], uc)
+    assert (X[tr, 0] <= uc['split_r_OO']).all() and (X[te, 0] > uc['split_r_OO']).all()
+    assert tdm_split('r_OO', X, E, ['a_COO', 'r_CO'], uc) is None
+    row = {'seed': 0, 'info': {}, 'errors': {'0-1': {'mag_rmse_debye': 0.2}}}
+    res = {'seeds': {'diabatic': [row], 'adiabatic': [row]},
+           'splits': {'gap': {'diabatic': [row], 'adiabatic': [row]}}}
+    s = summarise_splits(res)
+    assert s['gap']['0-1'] == {'diabatic': 0.2, 'adiabatic': 0.2} and 'random' in s

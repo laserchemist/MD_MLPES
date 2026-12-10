@@ -367,26 +367,24 @@ def stage_tdm_fit(run):
             f'within {uc["min_gap_eV"]} eV of another: {int((Wt[:, 0, 1] == 0).sum())} points for S0-S1')
     results = {'n_points': int(len(X)), 'n_test': int(nte), 'kw': {k: (list(v) if isinstance(v, tuple) else v)
                                                                     for k, v in kw.items()}, 'seeds': {}}
-    best = {}
-    for kind in ('diabatic', 'adiabatic'):
-        per_seed = []
-        for s in uc['seeds']:
-            m, info = fit_tdm(kind, X[tr], U[tr] if kind == 'diabatic' else None, MU[tr], names, Wt[tr], seed=int(s),
-                              log=run.log, **kw)
-            P = m.adiabatic(X[te], U[te] if kind == 'diabatic' else None)
-            err = pair_errors(P, MU[te], Wt[te])
-            per_seed.append({'seed': int(s), 'info': info, 'errors': err})
-            score = err.get('0-1', {}).get('mag_rmse_debye', np.inf)
-            if kind not in best or score < best[kind][0]:
-                best[kind] = (score, m, P)
-        results['seeds'][kind] = per_seed
-        e = [r['errors'] for r in per_seed]
-        for pair in e[0]:
-            mags = [x[pair]['mag_rmse_debye'] for x in e if pair in x]
-            angs = [x[pair]['angle_median_deg'] for x in e if pair in x and x[pair]['angle_median_deg'] is not None]
-            run.log(f'  {kind:9s} pair {pair}: |mu| RMSE {np.mean(mags):.3f} ± {np.std(mags):.3f} D'
-                    + (f', median angle error {np.mean(angs):.1f}°' if angs else '')
-                    + f' (reference mean |mu| {e[0][pair]["mag_ref_mean_debye"]:.2f} D)')
+    run.log('split "random" (interpolation)')
+    results['seeds'], best = _compare(run, X, U, MU, Wt, names, tr, te, uc, kw)
+    # harder splits, where a smooth diabatic matrix should help most (the random split rarely probes them)
+    results['splits'] = {}
+    for name in uc.get('splits', []):
+        sp = tdm_split(name, X, E, names, uc)
+        if sp is None:
+            run.log(f'split "{name}": not available for these data, skipped')
+            continue
+        tr2, te2, desc = sp
+        run.log(f'split "{name}": {desc}; train {len(tr2)}, test {len(te2)}')
+        per, _ = _compare(run, X, U, MU, Wt, names, tr2, te2, uc, kw)
+        results['splits'][name] = {'description': desc, 'n_train': int(len(tr2)), 'n_test': int(len(te2)), **per}
+    if results['splits']:
+        results['summary'] = summarise_splits(results)
+        for name, row in results['summary'].items():
+            run.log(f'  summary {name:8s} ' + ', '.join(
+                f'{pair} dia {v["diabatic"]:.3f} / adia {v["adiabatic"]:.3f} D' for pair, v in row.items()))
     for kind, (_, m, _) in best.items():
         m.meta = {'energy_model': uc['model'], 'member': int(uc['member']), 'n_states': n,
                   'units': 'a.u. (e*bohr), x 2.5417 = Debye', 'frame': 'ch2oo_xyz molecular frame, components x, y',
@@ -422,6 +420,85 @@ def stage_tdm_fit(run):
     run.p('results', 'tdm_fit.json').write_text(json.dumps(results, indent=1, default=float))
     run.log('wrote results/tdm_fit.json')
     _figures_tdm(run, X, MU, Wt, te, best, results, kb)
+
+
+# ------------------------------------------------------------------------------------------------ test splits
+SPLITS = ('gap', 'r_OO')
+
+
+def tdm_split(name, X, E, names, uc):
+    """(train_idx, test_idx, description) for a named hard split, or None if it cannot be made.
+
+    gap   the test set is the gap_fraction of points with the smallest gap between any two of the n_states adiabatic
+          states (still above min_gap_eV, so every moment there is defined): near avoided crossings, where adiabatic
+          moments change fastest and a diabatic matrix rotated by U(R) should carry them better.
+    r_OO  extrapolation: train on r_OO <= split_r_OO, test beyond it (toward dissociation)."""
+    X = np.asarray(X, float)
+    n = int(uc['n_states'])
+    if name == 'gap':
+        Es = np.sort(np.asarray(E, float)[:, :n], axis=1)
+        g = np.diff(Es, axis=1).min(1)
+        ok = np.where(g >= float(uc['min_gap_eV']))[0]
+        if len(ok) < 10:
+            return None
+        nte = max(1, int(float(uc.get('gap_fraction', 0.15)) * len(ok)))
+        te = ok[np.argsort(g[ok])[:nte]]
+        tr = np.setdiff1d(np.arange(len(X)), te)
+        return tr, te, (f'test = {nte} points with the smallest adjacent-state gap '
+                        f'({g[te].min():.2f}-{g[te].max():.2f} eV)')
+    if name == 'r_OO':
+        lower = [c.lower() for c in names]
+        if 'r_oo' not in lower:
+            return None
+        r = X[:, lower.index('r_oo')]
+        cut = float(uc.get('split_r_OO', 1.8))
+        tr, te = np.where(r <= cut)[0], np.where(r > cut)[0]
+        if len(tr) < 10 or len(te) < 5:
+            return None
+        return tr, te, f'train r_OO <= {cut} Å, test r_OO > {cut} Å (up to {r.max():.2f})'
+    raise ValueError(f'unknown split {name!r} (choose from {SPLITS})')
+
+
+def summarise_splits(results):
+    """{split: {pair: {'diabatic': mean RMSE, 'adiabatic': mean RMSE}}} over seeds, for 'random' and each split."""
+    def mean_rmse(per_kind):
+        out = {}
+        for kind, rows in per_kind.items():
+            for r in rows:
+                for pair, e in r['errors'].items():
+                    out.setdefault(pair, {}).setdefault(kind, []).append(e['mag_rmse_debye'])
+        return {pair: {k: float(np.mean(v)) for k, v in d.items()} for pair, d in out.items()}
+    summ = {'random': mean_rmse(results['seeds'])}
+    for name, sp in results.get('splits', {}).items():
+        summ[name] = mean_rmse({k: sp[k] for k in ('diabatic', 'adiabatic') if k in sp})
+    return summ
+
+
+def _compare(run, X, U, MU, Wt, names, tr, te, uc, kw):
+    """Fit the diabatic (frozen U) and adiabatic TDM models on tr for each seed; errors on te.
+    Returns ({kind: [per-seed dicts]}, {kind: (score, model, prediction)})."""
+    from ..tdm import fit_tdm, pair_errors
+    out, best = {}, {}
+    for kind in ('diabatic', 'adiabatic'):
+        per_seed = []
+        for s in uc['seeds']:
+            m, info = fit_tdm(kind, X[tr], U[tr] if kind == 'diabatic' else None, MU[tr], names, Wt[tr], seed=int(s),
+                              log=run.log, **kw)
+            P = m.adiabatic(X[te], U[te] if kind == 'diabatic' else None)
+            err = pair_errors(P, MU[te], Wt[te])
+            per_seed.append({'seed': int(s), 'info': info, 'errors': err})
+            score = err.get('0-1', {}).get('mag_rmse_debye', np.inf)
+            if kind not in best or score < best[kind][0]:
+                best[kind] = (score, m, P)
+        out[kind] = per_seed
+        e = [r['errors'] for r in per_seed]
+        for pair in e[0]:
+            mags = [x[pair]['mag_rmse_debye'] for x in e if pair in x]
+            angs = [x[pair]['angle_median_deg'] for x in e if pair in x and x[pair]['angle_median_deg'] is not None]
+            run.log(f'  {kind:9s} pair {pair}: |mu| RMSE {np.mean(mags):.3f} ± {np.std(mags):.3f} D'
+                    + (f', median angle error {np.mean(angs):.1f}°' if angs else '')
+                    + f' (reference mean |mu| {e[0][pair]["mag_ref_mean_debye"]:.2f} D)')
+    return out, best
 
 
 def _figures_tdm(run, X, MU, Wt, te, best, results, kb):

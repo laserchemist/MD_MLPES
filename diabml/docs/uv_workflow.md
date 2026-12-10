@@ -90,6 +90,19 @@ pair on the held-out set, the learning curve, and the bright state at FC: vertic
 μ₀B to the O–O bond. Experiment: 37(1)° between the transition moment and the recoil direction. Earlier theory put
 the moment about 30° from the O–O bond.
 
+**Harder splits.** A random split almost never tests the places where a diabatic matrix should matter. So after
+the random split, `tdm_fit` repeats the comparison on each split listed in `[uv] splits` (default `["gap", "r_OO"]`;
+use `[]` to skip them):
+
+- `gap` holds out the `gap_fraction` (default 0.15) of points with the smallest gap between adjacent states, still
+  above `min_gap_eV`. Near an avoided crossing the adiabatic moments change fastest, and a matrix rotated by U(R)
+  should follow them better than a direct fit.
+- `r_OO` trains at r(O–O) ≤ `split_r_OO` (default 1.8 Å) and tests beyond it, toward dissociation.
+
+These results go in `results/tdm_fit.json` under `splits`. `summary` gives the mean |μ| RMSE per pair for each
+split, diabatic against adiabatic, and the log prints the same table. On these splits the eigenvectors either show
+an advantage or they don't.
+
 ### `uv_active` template (step 6)
 An active-learning round as for `active`, aimed at the UV band. The candidates come from
 r(O–O) 1.22–2.3 Å, ∠COO 100–135°, r(C–O) 1.20–1.36 Å and ∠HCO 112–128°; coordinates the data do not have are ignored.
