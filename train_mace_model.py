@@ -19,7 +19,7 @@ Usage
 -----
   # Train with default MACE-OFF3 architecture:
   python3 train_mace_model.py \\
-      --training-data outputs/wB97X_surface_20260406_223155/training_data_wB97X_aug.npz \\
+      --training-data outputs/wB97X_surface_20260406_223155/training_data_wB97X_aug_forcesfixed.npz \\
       --output-dir    outputs/mace_wB97X_20260417 \\
       --n-train 900 --n-valid 80 --epochs 500
 
@@ -200,6 +200,10 @@ def main():
                         help='Training batch size')
     parser.add_argument('--lr', type=float, default=0.01,
                         help='Initial learning rate')
+    parser.add_argument('--allow-legacy-forces', action='store_true',
+                        help='Train even if the npz forces fail the energy/force '
+                             'consistency check (pre-Dec-2026 files are 3.57× too '
+                             'small; fix them with rescale_training_forces.py).')
     parser.add_argument('--forces-weight', type=float, default=100.0,
                         help='Weight on force RMSE in the loss function')
     parser.add_argument('--swa', action='store_true', default=True,
@@ -240,6 +244,24 @@ def main():
     print(f"  Training data : {args.training_data}")
     print(f"  Output dir    : {out}")
     print(f"  Device        : {device}  dtype={dtype}")
+
+    # ── Force-unit consistency check ───────────────────────────────────
+    from modules.force_units import force_energy_slope, classify_slope
+    _d = np.load(args.training_data, allow_pickle=True)
+    try:
+        _fc = force_energy_slope(_d['coordinates'], _d['energies'], _d['forces'])
+        _verdict = classify_slope(_fc['slope'])
+        print(f"  Force check   : dE/(-F·dx) slope {_fc['slope']:.3f} over "
+              f"{_fc['n_pairs']} frame pairs → {_verdict}")
+    except ValueError as _e:
+        _verdict = 'unchecked'
+        print(f"  Force check   : skipped ({_e})")
+    if _verdict in ('legacy', 'unknown') and not args.allow_legacy_forces:
+        print("  ERROR: stored forces are inconsistent with the energies. Pre-Dec-2026\n"
+              "  files are ANGSTROM_TO_BOHR² ≈ 3.571× too small; fix with\n"
+              f"    python3 rescale_training_forces.py --input {args.training_data}\n"
+              "  or pass --allow-legacy-forces.")
+        sys.exit(1)
 
     # ── Convert npz → extxyz ───────────────────────────────────────────
     print("\n  Converting training data to extxyz (eV / eV/Å)…")

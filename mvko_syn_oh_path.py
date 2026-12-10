@@ -166,7 +166,7 @@ def _psi4_energy_forces_dipole(symbols, coords, charge=0, mult=1):
     )
     e = wfn.energy()
     grad_au = np.array(G)  # Ha/Bohr
-    forces  = -grad_au / ANGSTROM_TO_BOHR  # Ha/Å
+    forces  = -grad_au * ANGSTROM_TO_BOHR  # Ha/Å
 
     # Dipole — try SCF DIPOLE variable first, then oeprop
     dipole = np.zeros(3)

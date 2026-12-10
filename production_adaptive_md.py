@@ -114,16 +114,14 @@ def _maxwell_boltzmann(masses_amu: np.ndarray, T: float,
     total_p = (masses_au[:, None] * velocities_au).sum(axis=0)
     velocities_au -= total_p / masses_au.sum()
     # Convert a.u. velocity → Angstrom/fs
-    # v [a.u.] = v [Ang/fs] * FS_TO_AU / ANG_TO_BOHR
-    # ⟹ v [Ang/fs] = v [a.u.] * ANG_TO_BOHR / FS_TO_AU
-    return velocities_au * BOHR_TO_ANG / FS_TO_AU
+    return velocities_au * BOHR_TO_ANG * FS_TO_AU   # bohr/a.u.t → Å/fs
 
 
 def _kinetic_temperature(velocities: np.ndarray, masses_amu: np.ndarray) -> float:
     """Instantaneous temperature from kinetic energy (velocities in Ang/fs)."""
     masses_au = masses_amu * AMU_TO_AU
     # KE in Hartree: 0.5 * sum m * v² with v in a.u.
-    v_au = velocities * ANG_TO_BOHR * FS_TO_AU  # Ang/fs → a.u.
+    v_au = velocities * ANG_TO_BOHR / FS_TO_AU  # Ang/fs → a.u.
     ke = 0.5 * (masses_au[:, None] * v_au ** 2).sum()
     n_dof = 3 * len(masses_amu) - 6
     return 2.0 * ke / (n_dof * KB_HARTREE_PER_K)
@@ -175,11 +173,11 @@ def run_ml_md(driver: MLPESDriver,
         # a [Ang/fs²] = F [Hartree/Ang] * (Hartree→kg·m²/s²) / (amu→kg) → messy
         # Simplest: work entirely in a.u., then convert
         # a [a.u.] = F [Hartree/Bohr] / m_au
-        # F_bohr = F_ang * ANG_TO_BOHR
-        F_bohr  = forces * ANG_TO_BOHR               # Hartree/Bohr
+        # Ha/Å → Ha/Bohr: 1 Ha/Å = BOHR_TO_ANG Ha/Bohr
+        F_bohr  = forces / ANG_TO_BOHR               # Hartree/Bohr
         acc_au  = F_bohr / masses_au[:, None]         # Bohr/a.u.² per atom
 
-        v_au    = velocities * ANG_TO_BOHR * FS_TO_AU
+        v_au    = velocities * ANG_TO_BOHR / FS_TO_AU
         v_au   += 0.5 * acc_au * dt_au
         # Position update (a.u.)
         r_au    = coords * ANG_TO_BOHR
@@ -188,10 +186,10 @@ def run_ml_md(driver: MLPESDriver,
 
         # New forces
         forces  = driver.forces(coords)
-        F_bohr  = forces * ANG_TO_BOHR
+        F_bohr  = forces / ANG_TO_BOHR
         acc_au  = F_bohr / masses_au[:, None]
         v_au   += 0.5 * acc_au * dt_au
-        velocities = v_au * BOHR_TO_ANG / FS_TO_AU   # back to Ang/fs
+        velocities = v_au * BOHR_TO_ANG * FS_TO_AU   # back to Ang/fs
 
         # Berendsen thermostat
         T_curr = _kinetic_temperature(velocities, masses_amu)

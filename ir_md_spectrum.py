@@ -548,7 +548,8 @@ def run_ml_md_dense(driver: MLPESDriver,
                     preminimize_tol: float = 0.005,
                     max_bond_extension: float = 0.0,
                     monitor_bonds: list = None,
-                    print_every: int = 0) -> dict:
+                    print_every: int = 0,
+                    equilibration_steps: int = 0) -> dict:
     """
     Velocity-Verlet ML-MD via the bakken engine (modules/bakken.py).
 
@@ -579,6 +580,7 @@ def run_ml_md_dense(driver: MLPESDriver,
         max_bond_extension=max_bond_extension,
         monitor_bonds=monitor_bonds,
         print_every=print_every,
+        equilibration_steps=equilibration_steps,
     )
 
 
@@ -709,26 +711,34 @@ def compute_ir_spectrum(dipoles_traj: np.ndarray,
                         temperature: float,
                         max_freq: float = 4500.0,
                         window: str = 'hann',
-                        zero_padding: int = 4) -> tuple:
+                        zero_padding: int = 4,
+                        normalize: bool = True,
+                        segment_fs: float = 2048.0,
+                        verbose: bool = True) -> tuple:
     """
     Compute IR spectrum from ML-dipole trajectory.
 
     The effective time step between saved frames = timestep_fs * save_every.
+    Intensities are ν²·S(ν) with S from Welch-averaged, detrended dipole
+    periodograms (see IRSpectrumCalculator.compute_ir_spectrum).
+    normalize=False keeps absolute units so several trajectories can be
+    averaged before normalising.
 
     Returns:
         (frequencies cm⁻¹, intensities a.u., acf_lags, acf_values)
     """
     dt_frame = timestep_fs * save_every   # effective Δt in fs
 
-    print("\n" + "=" * 70)
-    print("  IR SPECTRUM via DIPOLE ACF + FFT")
-    print("=" * 70)
-    print(f"  Frames used       : {len(dipoles_traj)}")
-    print(f"  Effective Δt      : {dt_frame:.2f} fs")
-    total_t = len(dipoles_traj) * dt_frame
-    nyquist  = 1.0 / (2.0 * dt_frame * 1e-15) / 2.998e10  # cm⁻¹
-    print(f"  Total trajectory  : {total_t:.0f} fs")
-    print(f"  Nyquist frequency : {nyquist:.0f} cm⁻¹")
+    if verbose:
+        print("\n" + "=" * 70)
+        print("  IR SPECTRUM via DIPOLE ACF + FFT")
+        print("=" * 70)
+        print(f"  Frames used       : {len(dipoles_traj)}")
+        print(f"  Effective Δt      : {dt_frame:.2f} fs")
+        total_t = len(dipoles_traj) * dt_frame
+        nyquist  = 1.0 / (2.0 * dt_frame * 1e-15) / 2.998e10  # cm⁻¹
+        print(f"  Total trajectory  : {total_t:.0f} fs")
+        print(f"  Nyquist frequency : {nyquist:.0f} cm⁻¹")
 
     calc = IRSpectrumCalculator(temperature=temperature)
     frequencies, intensities = calc.compute_ir_spectrum(
@@ -737,10 +747,15 @@ def compute_ir_spectrum(dipoles_traj: np.ndarray,
         max_freq=max_freq,
         window=window,
         zero_padding=zero_padding,
-        verbose=True,
+        verbose=verbose,
+        segment_fs=segment_fs,
+        normalize=normalize,
     )
 
-    peaks = calc.find_peaks(threshold=0.05, verbose=True)
+    if normalize:
+        peaks = calc.find_peaks(threshold=0.05, verbose=verbose)
+    else:
+        peaks = []
 
     # Also return raw ACF
     acf_lags, acf_values = calc.compute_autocorrelation(
@@ -1099,7 +1114,8 @@ def run_multi_trajectory_dipoles(
         print_every: int = 1000,
         output_dir = None,
         start_coords = None,
-        thermostat_tau: float = 200.0) -> np.ndarray:
+        thermostat_tau: float = 200.0,
+        equilibration_steps: int = 0) -> np.ndarray:
     """
     Run N independent ML-MD trajectories from the N lowest-energy training
     frames, each with a different RNG seed, and return the concatenated,
@@ -1166,6 +1182,7 @@ def run_multi_trajectory_dipoles(
             monitor_bonds=monitor_bonds,
             print_every=print_every,
             thermostat_tau=thermostat_tau,
+            equilibration_steps=equilibration_steps,
         )
 
         n_frames  = len(md_data['coords_traj'])
@@ -1232,7 +1249,9 @@ def run_ir_workflow(model_path: str,
                     sgdml_model_path: str | None = None,
                     mace_model_path: str | None = None,
                     nm_eigvec_model_path: str | None = None,
-                    thermostat_tau: float = 200.0) -> None:
+                    thermostat_tau: float = 200.0,
+                    equilibration_steps: int = 0,
+                    nm_pes_xh_wall_factor: float = 1.3) -> None:
     """
     Full ML-PES IR spectrum workflow.
 
@@ -1291,7 +1310,8 @@ def run_ir_workflow(model_path: str,
         from modules.nm_pes import NMPESDriver
         driver = NMPESDriver(nm_pes_model_path,
                              bond_wall_factor=nm_pes_bond_wall_factor,
-                             bond_wall_stiffness=nm_pes_bond_wall_stiffness)
+                             bond_wall_stiffness=nm_pes_bond_wall_stiffness,
+                             xh_wall_factor=nm_pes_xh_wall_factor)
     elif sgdml_model_path:
         from modules.sgdml_pes import SGDMLDriver
         driver = SGDMLDriver(sgdml_model_path)
@@ -1432,29 +1452,28 @@ def run_ir_workflow(model_path: str,
             output_dir=output_dir,
             start_coords=start_coords,
             thermostat_tau=thermostat_tau,
+            equilibration_steps=equilibration_steps,
         )
         print(f"\n--- Averaging IR spectra across {len(per_traj_dipoles)} trajectories ---")
-        all_intensities = []
+        # Average the *unnormalised* ν²·S(ν) spectra (weighted by frame count)
+        # so every trajectory contributes in proportion to its sampling, then
+        # normalise once.  All trajectories share the same Welch segment
+        # length, hence the same frequency grid; a trajectory shorter than one
+        # segment has a coarser grid and is interpolated onto the reference.
+        spectra = []
         for k, dip_k in enumerate(per_traj_dipoles):
             freq_k, int_k, _, _, _ = compute_ir_spectrum(
                 dip_k, timestep_fs=timestep, save_every=save_every,
                 temperature=temperature, max_freq=max_freq, window=window,
+                normalize=False, verbose=False,
             )
-            all_intensities.append(int_k)
+            spectra.append((freq_k, int_k, len(dip_k)))
             print(f"  Trajectory {k+1}/{len(per_traj_dipoles)} spectrum computed  "
                   f"({len(dip_k)} frames)")
-        frequencies  = freq_k  # use last trajectory's grid as reference
-        # Interpolate shorter trajectories onto the reference grid before averaging
-        # (trajectories may have different lengths due to early dissociation truncation)
-        all_int_interp = []
-        for int_k in all_intensities:
-            if len(int_k) == len(frequencies):
-                all_int_interp.append(int_k)
-            else:
-                # Rebuild the frequency axis for this trajectory length
-                freq_this = np.linspace(frequencies[0], frequencies[-1], len(int_k))
-                all_int_interp.append(np.interp(frequencies, freq_this, int_k))
-        intensities  = np.mean(all_int_interp, axis=0)
+        frequencies = max(spectra, key=lambda t: len(t[0]))[0]
+        weights = np.array([n for _, _, n in spectra], dtype=float)
+        intensities = sum(w * np.interp(frequencies, f, i)
+                          for (f, i, _), w in zip(spectra, weights)) / weights.sum()
         # Normalise averaged spectrum to 1
         if intensities.max() > 0:
             intensities /= intensities.max()
@@ -1489,6 +1508,7 @@ def run_ir_workflow(model_path: str,
             monitor_bonds=monitor_bonds,
             print_every=print_every,
             thermostat_tau=thermostat_tau,
+            equilibration_steps=equilibration_steps,
         )
 
         if md_data.get('dissociation_step'):
@@ -1787,6 +1807,14 @@ def main():
                         help='Berendsen thermostat coupling time in fs (default 200). '
                              'Increase to 2000+ to reduce ZPE leakage and retain C-H '
                              'stretch amplitude for longer in the ACF.')
+    parser.add_argument('--equil-steps',       type=int, default=0,
+                        help='If > 0, run this many Berendsen steps (not saved) and '
+                             'then sample --steps in NVE (thermostat off).  '
+                             'Recommended for IR spectra, e.g. 4000 (2 ps at 0.5 fs).')
+    parser.add_argument('--nm-pes-xh-wall-factor', type=float, default=1.3,
+                        help='NM-PES only: repulsive wall on each X-H bond beyond this '
+                             'multiple of its equilibrium length (blocks the KRR '
+                             'C-H extrapolation hole).  ≤0 disables.')
     parser.add_argument('--nm-eigvec-model',   default=None,
                         help='Path to NMKRRPESModel .pkl used ONLY for normal-mode '
                              'eigenvectors (U_vib / freq_vib). Forces NMDipoleSurface '
@@ -1839,6 +1867,8 @@ def main():
         mace_model_path             = args.mace_model,
         nm_eigvec_model_path        = args.nm_eigvec_model,
         thermostat_tau              = args.thermostat_tau,
+        equilibration_steps         = args.equil_steps,
+        nm_pes_xh_wall_factor       = args.nm_pes_xh_wall_factor,
     )  # nm_pes_model_path already passed above
 
 

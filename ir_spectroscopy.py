@@ -332,6 +332,56 @@ class DipoleSurface:
         return surface
 
 
+C_CM_PER_FS = 2.99792458e-5   # speed of light, cm/fs  (ν̃ = f[1/fs] / c)
+
+
+def dipole_power_spectrum(dipoles: np.ndarray, timestep: float,
+                          segment_fs: float = 2048.0,
+                          window: Optional[str] = 'hann',
+                          zero_padding: int = 4) -> Tuple[np.ndarray, np.ndarray, int, int]:
+    """
+    Welch estimate of the dipole power spectrum S(ν) = Σ_a |FT μ_a|².
+
+    Args:
+        dipoles     : (n_frames, 3) Debye
+        timestep    : frame spacing, fs
+        segment_fs  : segment length, fs (clipped to the trajectory length)
+        window      : taper applied to each linearly detrended segment
+        zero_padding: FFT length = zero_padding × next_pow2(segment)
+
+    Returns:
+        (frequencies cm⁻¹, mean periodogram, n_segments, segment_frames)
+    """
+    mu = np.asarray(dipoles, dtype=float)
+    if mu.ndim == 1:
+        mu = mu[:, None]
+    n = len(mu)
+    if n < 4:
+        raise ValueError(f"Need at least 4 dipole frames, got {n}")
+    seg = int(min(n, max(4, round(segment_fs / timestep))))
+    if window in (None, '', 'none'):
+        w = np.ones(seg)
+    elif window in ('hann', 'hanning'):
+        w = np.hanning(seg)
+    elif window == 'hamming':
+        w = np.hamming(seg)
+    elif window == 'blackman':
+        w = np.blackman(seg)
+    else:
+        raise ValueError(f"Unknown window: {window}")
+    nfft = max(1, int(zero_padding)) * (1 << int(np.ceil(np.log2(seg))))
+    step = max(1, seg // 2)
+    power = np.zeros(nfft // 2 + 1)
+    n_seg = 0
+    for s in range(0, n - seg + 1, step):
+        y = signal.detrend(mu[s:s + seg], axis=0, type='linear') * w[:, None]
+        power += (np.abs(np.fft.rfft(y, nfft, axis=0)) ** 2).sum(axis=1)
+        n_seg += 1
+    power /= n_seg * (w ** 2).sum()
+    freqs = np.fft.rfftfreq(nfft, d=timestep) / C_CM_PER_FS
+    return freqs, power, n_seg, seg
+
+
 class IRSpectrumCalculator:
     """
     Calculate IR spectrum from MD trajectory with dipole moments.
@@ -410,20 +460,37 @@ class IRSpectrumCalculator:
                            max_freq: float = 4000.0,
                            window: str = 'hann',
                            zero_padding: int = 4,
-                           verbose: bool = True) -> Tuple[np.ndarray, np.ndarray]:
+                           verbose: bool = True,
+                           segment_fs: float = 2048.0,
+                           normalize: bool = True) -> Tuple[np.ndarray, np.ndarray]:
         """
         Compute IR spectrum from dipole moments.
-        
-        I(ω) ∝ ω² * |FT[C(t)]|²
-        
+
+            I(ν) ∝ ν² · S(ν),   S(ν) = Σ_xyz |FT[μ_a(t)]|²  (= FT of the dipole ACF)
+
+        S(ν) is estimated by Welch averaging: the trajectory is cut into
+        `segment_fs`-long segments with 50 % overlap; each segment is
+        linearly detrended (removes slow conformational drift that would
+        otherwise leak into the spectrum), tapered with `window`, zero-padded
+        by `zero_padding`, and its periodogram is accumulated.  By the
+        Wiener–Khinchin theorem this is the Fourier transform of the windowed
+        dipole ACF, so peak positions and relative intensities are linear in
+        the dipole power (|∂μ/∂q|²·<q²>), not squared.
+
+        Frequencies: ν̃ [cm⁻¹] = f [cycles/fs] / c [cm/fs].
+
         Args:
             dipoles: Dipole moments (n_frames, 3) in Debye
             timestep: Time between frames in fs
             max_freq: Maximum frequency in cm⁻¹
-            window: Window function ('hann', 'hamming', 'blackman', None)
-            zero_padding: Factor for zero padding (increases resolution)
+            window: 'hann', 'hamming', 'blackman' or None (rectangular)
+            zero_padding: Zero-padding factor per segment (interpolates the grid)
             verbose: Print progress
-            
+            segment_fs: Welch segment length (fs).  2048 fs → ~16 cm⁻¹
+                native resolution.  Clipped to the trajectory length.
+            normalize: Scale the maximum intensity to 1.  Use False when the
+                spectra of several trajectories are to be averaged.
+
         Returns:
             (frequencies, intensities): IR spectrum in cm⁻¹ and arbitrary units
         """
@@ -431,82 +498,30 @@ class IRSpectrumCalculator:
             print("\n" + "=" * 80)
             print("  IR SPECTRUM CALCULATION")
             print("=" * 80)
-        
-        # Compute autocorrelation
-        lags, autocorr = self.compute_autocorrelation(
-            dipoles, 
-            max_lag=len(dipoles) // 2,
-            verbose=verbose
-        )
-        
-        # Apply window function to reduce spectral leakage
-        if window:
-            if verbose:
-                print(f"\n🪟 Applying {window} window function...")
-            
-            if window == 'hann':
-                w = np.hanning(len(autocorr))
-            elif window == 'hamming':
-                w = np.hamming(len(autocorr))
-            elif window == 'blackman':
-                w = np.blackman(len(autocorr))
-            else:
-                raise ValueError(f"Unknown window: {window}")
-            
-            autocorr = autocorr * w
-        
-        # Zero padding for better frequency resolution
-        n_pad = len(autocorr) * zero_padding
-        autocorr_padded = np.zeros(n_pad)
-        autocorr_padded[:len(autocorr)] = autocorr
-        
+
+        freqs, power, n_seg, seg_len = dipole_power_spectrum(
+            dipoles, timestep, segment_fs=segment_fs,
+            window=window, zero_padding=zero_padding)
+
+        intensities = freqs ** 2 * power
+        mask = (freqs > 0) & (freqs <= max_freq)
+        frequencies = freqs[mask]
+        intensities = intensities[mask]
+        if normalize and intensities.max() > 0:
+            intensities = intensities / intensities.max()
+
         if verbose:
-            print(f"\n📏 Zero padding:")
-            print(f"   Original points: {len(autocorr)}")
-            print(f"   Padded points: {n_pad}")
-        
-        # Fourier transform
-        if verbose:
-            print(f"\n🔄 Computing Fourier transform...")
-        
-        # Time step in atomic units
-        dt_au = timestep * FS_TO_AU
-        
-        # FFT
-        spectrum_complex = fft(autocorr_padded)
-        frequencies_au = fftfreq(n_pad, d=dt_au)
-        
-        # Convert to cm⁻¹
-        # ω (cm⁻¹) = ω (au) * 219474.63
-        CM_INV_PER_AU = 219474.63
-        frequencies = frequencies_au * CM_INV_PER_AU
-        
-        # Take positive frequencies only
-        positive_freq_idx = frequencies > 0
-        frequencies = frequencies[positive_freq_idx]
-        spectrum_complex = spectrum_complex[positive_freq_idx]
-        
-        # Intensity: I(ω) ∝ ω² * |FT[C(t)]|²
-        # The ω² factor accounts for the quantum correction
-        intensities = (frequencies ** 2) * np.abs(spectrum_complex) ** 2
-        
-        # Limit to max_freq
-        freq_mask = frequencies <= max_freq
-        frequencies = frequencies[freq_mask]
-        intensities = intensities[freq_mask]
-        
-        # Normalize
-        intensities = intensities / intensities.max()
-        
-        if verbose:
+            print(f"   Welch segments: {n_seg} × {seg_len} frames "
+                  f"({seg_len * timestep:.0f} fs, window={window})")
             print(f"   Frequency range: 0 - {frequencies.max():.1f} cm⁻¹")
-            print(f"   Frequency resolution: {frequencies[1] - frequencies[0]:.2f} cm⁻¹")
+            print(f"   Grid spacing: {frequencies[1] - frequencies[0]:.2f} cm⁻¹  "
+                  f"(native resolution ~{1.0 / (seg_len * timestep * C_CM_PER_FS):.1f} cm⁻¹)")
             print(f"   Number of points: {len(frequencies)}")
-        
+
         self.spectrum = (frequencies, intensities)
-        
+
         return frequencies, intensities
-    
+
     def find_peaks(self, threshold: float = 0.1, 
                    verbose: bool = True) -> List[Tuple[float, float]]:
         """

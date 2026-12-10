@@ -108,7 +108,7 @@ def psi4_single_point(symbols, coords, method='wB97X-D', basis='6-31G*'):
         n_atoms   = len(symbols)
         grad_bohr = np.array([[grad_mat.get(i, j) for j in range(3)]
                                for i in range(n_atoms)])
-        forces    = -grad_bohr / ANGSTROM_TO_BOHR
+        forces    = -grad_bohr * ANGSTROM_TO_BOHR
 
         dipole = np.zeros(3)
         try:

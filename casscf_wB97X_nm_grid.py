@@ -223,7 +223,7 @@ def psi4_wb97x_point(symbols, coords_ang, basis='6-31G*',
         energy = float(wfn.energy())
         n      = len(symbols)
         grad   = np.array([[gmat.get(i, j) for j in range(3)] for i in range(n)])
-        forces = -grad / ANGSTROM_TO_BOHR
+        forces = -grad * ANGSTROM_TO_BOHR
         return energy, forces, None
     except _TimeoutError:
         signal.alarm(0)

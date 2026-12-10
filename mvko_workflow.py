@@ -152,7 +152,7 @@ def psi4_singlepoint(symbols, coords):
 
     # Forces: -gradient (PSI4 gradient in Hartree/Bohr → Hartree/Ang)
     grad_bohr = np.array(grad_obj)                         # (N, 3) Ha/Bohr
-    forces    = -grad_bohr / ANG_TO_BOHR                  # (N, 3) Ha/Ang
+    forces    = -grad_bohr * ANG_TO_BOHR                  # (N, 3) Ha/Ang
 
     # Dipole — request via properties=['dipole']; 'SCF DIPOLE' vector is in AU
     AU_TO_DEBYE = 2.541746

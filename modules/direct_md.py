@@ -313,7 +313,7 @@ class DirectMDRunner:
             grad_bohr = np.array([[gradient.get(i, j) for j in range(3)] for i in range(n_atoms)])
             
             # Convert to forces in Hartree/Angstrom (force = -gradient)
-            forces = -grad_bohr / ANGSTROM_TO_BOHR
+            forces = -grad_bohr * ANGSTROM_TO_BOHR
             
             # Calculate dipole moment ONLY if requested
             dipole = None
