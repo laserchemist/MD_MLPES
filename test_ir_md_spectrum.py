@@ -562,11 +562,198 @@ class TestComputeIrSpectrum(unittest.TestCase):
         # save_every=2 halves the Nyquist; max frequency in output should be lower
         dipoles = self._make_dipoles(n_frames=2000, dt_fs=0.5)
         with redirect_stdout(io.StringIO()):
+            # max_freq above both Nyquist limits so the cut-off is Nyquist
             freqs_1, _, _, _, _ = compute_ir_spectrum(
-                dipoles, timestep_fs=0.5, save_every=1, temperature=300.0)
+                dipoles, timestep_fs=0.5, save_every=1, temperature=300.0,
+                max_freq=1e6)
             freqs_2, _, _, _, _ = compute_ir_spectrum(
-                dipoles, timestep_fs=0.5, save_every=2, temperature=300.0)
+                dipoles, timestep_fs=0.5, save_every=2, temperature=300.0,
+                max_freq=1e6)
         self.assertLess(freqs_2.max(), freqs_1.max() + 1.0)
+        self.assertAlmostEqual(freqs_2.max() / freqs_1.max(), 0.5, delta=0.01)
+
+
+class TestIrSpectrumPhysics(unittest.TestCase):
+    """Regression tests: peak positions, intensity ratios, drift rejection.
+
+    Guards against the 2π frequency-axis error and the |FT[ACF]|² intensity
+    squaring that the old IRSpectrumCalculator had.
+    """
+
+    C_CM_PER_FS = 2.99792458e-5
+    DT = 0.5
+
+    def _signal(self, components, n=30000, drift=0.0, noise=0.0, seed=0):
+        t = np.arange(n) * self.DT
+        rng = np.random.default_rng(seed)
+        mu_x = drift * t / t[-1]
+        for nu, amp, phase in components:
+            mu_x = mu_x + amp * np.cos(2 * np.pi * nu * self.C_CM_PER_FS * t + phase)
+        mu_x = mu_x + noise * rng.standard_normal(n)
+        return np.column_stack([mu_x, np.zeros(n), np.zeros(n)])
+
+    def _spec(self, dipoles, **kw):
+        with redirect_stdout(io.StringIO()):
+            return compute_ir_spectrum(dipoles, timestep_fs=self.DT, save_every=1,
+                                       temperature=300.0, **kw)
+
+    @staticmethod
+    def _peak_near(freqs, intens, target, half_width=40.0):
+        m = np.abs(freqs - target) < half_width
+        j = np.argmax(intens[m])
+        return freqs[m][j], intens[m][j]
+
+    def test_peak_positions_in_cm1(self):
+        for nu in (300.0, 1000.0, 3000.0):
+            freqs, intens, _, _, _ = self._spec(self._signal([(nu, 1.0, 0.0)]))
+            peak = freqs[np.argmax(intens)]
+            self.assertAlmostEqual(peak, nu, delta=10.0,
+                                   msg=f"{nu} cm⁻¹ sinusoid peaked at {peak:.1f}")
+
+    def test_intensity_ratios_follow_nu2_amp2(self):
+        # I ∝ ν² A²  →  1000:1500:3000 with A = 1, 0.5, 0.3 → 1 : 0.5625 : 0.81
+        dip = self._signal([(1000.0, 1.0, 0.0), (1500.0, 0.5, 2.0),
+                            (3000.0, 0.3, 1.0)], noise=0.05)
+        freqs, intens, _, _, _ = self._spec(dip, max_freq=4000.0)
+        _, i1 = self._peak_near(freqs, intens, 1000.0)
+        _, i2 = self._peak_near(freqs, intens, 1500.0)
+        _, i3 = self._peak_near(freqs, intens, 3000.0)
+        self.assertAlmostEqual(i2 / i1, 0.5625, delta=0.05)
+        self.assertAlmostEqual(i3 / i1, 0.81, delta=0.05)
+
+    def test_slow_drift_does_not_swamp_spectrum(self):
+        # Large conformational drift (3 D over the run) plus a weak C-H-like band
+        dip = self._signal([(3000.0, 0.05, 0.0)], drift=3.0)
+        freqs, intens, _, _, _ = self._spec(dip)
+        self.assertAlmostEqual(freqs[np.argmax(intens)], 3000.0, delta=10.0)
+        self.assertLess(intens[freqs < 200.0].max(), 0.05)
+
+    def test_unnormalized_spectra_average_correctly(self):
+        dip = self._signal([(1000.0, 1.0, 0.0)])
+        _, i_a, _, _, peaks = self._spec(dip, normalize=False)
+        _, i_b, _, _, _ = self._spec(2.0 * dip, normalize=False)
+        self.assertEqual(peaks, [])
+        self.assertAlmostEqual(i_b.max() / i_a.max(), 4.0, places=6)
+
+    def test_short_trajectory_still_works(self):
+        # Shorter than one Welch segment
+        freqs, intens, _, _, _ = self._spec(self._signal([(1000.0, 1.0, 0.0)], n=1500))
+        self.assertAlmostEqual(freqs[np.argmax(intens)], 1000.0, delta=30.0)
+
+
+class _HarmonicDriver:
+    """Bent triatomic with harmonic springs on all three pairs (Ha/Å²)."""
+    symbols = ['C', 'O', 'O']
+    n_atoms = 3
+    masses = np.array([12.011, 15.999, 15.999])
+    _pairs = ((0, 1), (1, 2), (0, 2))
+
+    def __init__(self, k=1.0):
+        self.k = k
+        self.x_eq = np.array([[0.0, 0.0, 0.0], [1.3, 0.0, 0.0], [1.8, 1.2, 0.0]])
+        self.r0 = {p: np.linalg.norm(self.x_eq[p[1]] - self.x_eq[p[0]])
+                   for p in self._pairs}
+
+    def energy(self, coords):
+        return sum(0.5 * self.k * (np.linalg.norm(coords[j] - coords[i])
+                                   - self.r0[(i, j)]) ** 2
+                   for i, j in self._pairs)
+
+    def forces(self, coords):
+        F = np.zeros_like(coords)
+        for i, j in self._pairs:
+            d = coords[j] - coords[i]
+            r = np.linalg.norm(d)
+            f = -self.k * (r - self.r0[(i, j)]) * d / r
+            F[j] += f
+            F[i] -= f
+        return F
+
+
+class TestBakkenEquilibrationThenNVE(unittest.TestCase):
+    def _run(self, **kw):
+        from bakken import run_md
+        drv = _HarmonicDriver()
+        x0 = drv.x_eq + np.array([[0.0, 0.0, 0.0], [0.05, 0.0, 0.0], [0.0, -0.04, 0.0]])
+        with redirect_stdout(io.StringIO()):
+            return drv, run_md(drv, x0, 4000, 300.0, timestep=0.25,
+                               thermostat_tau=20.0, seed=1, **kw)
+
+    def test_default_keeps_thermostat(self):
+        _, md = self._run()
+        self.assertEqual(md['equilibration_steps'], 0)
+        self.assertEqual(len(md['coords_traj']), 4000)
+
+    @staticmethod
+    def _conservation_residual(drv, md, dt=0.25):
+        """Relative std of KE + s·PE with s fitted by least squares.
+
+        Fitting s keeps the test independent of the engine's force-unit
+        convention; an NVE trajectory conserves some such combination, a
+        strongly thermostatted one does not.
+        """
+        X = md['coords_traj']
+        m = drv.masses * 1822.888486
+        v = (X[2:] - X[:-2]) / (2 * dt) * 1.88972612456 / 41.341374575751
+        ke = 0.5 * (m[None, :, None] * v ** 2).sum(axis=(1, 2))
+        pe = np.array([drv.energy(x) for x in X[1:-1]])
+        A = np.column_stack([pe - pe.mean(), np.ones_like(pe)])
+        coef, *_ = np.linalg.lstsq(A, -(ke - ke.mean()), rcond=None)
+        e = ke + coef[0] * pe
+        return np.std(e) / np.mean(e)
+
+    def test_production_is_nve_after_equilibration(self):
+        drv, md = self._run(equilibration_steps=2000)
+        self.assertEqual(md['equilibration_steps'], 2000)
+        self.assertEqual(len(md['coords_traj']), 4000)
+        self.assertLess(self._conservation_residual(drv, md), 0.01)
+
+    def test_thermostat_on_breaks_conservation(self):
+        # Sanity check of the residual metric itself (τ=20 fs, far from 300 K start)
+        from bakken import run_md
+        drv = _HarmonicDriver()
+        x0 = drv.x_eq + np.array([[0.0, 0.0, 0.0], [0.15, 0.0, 0.0], [0.0, -0.1, 0.0]])
+        with redirect_stdout(io.StringIO()):
+            md = run_md(drv, x0, 4000, 50.0, timestep=0.25,
+                        thermostat_tau=5.0, seed=1)
+        self.assertGreater(self._conservation_residual(drv, md), 0.01)
+
+
+class TestNMPESDriverXHWall(unittest.TestCase):
+    """X-H wall: zero inside the cutoff, restoring force outside."""
+
+    def _driver(self, factor=1.3, k=1.0):
+        from modules.nm_pes import NMPESDriver
+        drv = NMPESDriver.__new__(NMPESDriver)
+        drv.symbols = ['C', 'H', 'O']
+        drv._bond_pairs, drv._bond_wall_k = [], 0.0
+        drv._xh_wall_k = k
+        drv._xh_pairs = [(1, 0, 1.09, factor * 1.09)]
+        return drv
+
+    def _coords(self, r_ch):
+        return np.array([[0.0, 0.0, 0.0], [r_ch, 0.0, 0.0], [-1.3, 0.0, 0.0]])
+
+    def test_no_wall_inside_cutoff(self):
+        drv = self._driver()
+        x = self._coords(1.2)
+        self.assertEqual(drv._bond_wall_energy(x), 0.0)
+        self.assertTrue(np.allclose(drv._bond_wall_forces(x), 0.0))
+
+    def test_wall_energy_and_force_consistent(self):
+        drv = self._driver()
+        x = self._coords(1.6)
+        d_cut = 1.3 * 1.09
+        self.assertAlmostEqual(drv._bond_wall_energy(x), 0.5 * (1.6 - d_cut) ** 2)
+        F = drv._bond_wall_forces(x)
+        self.assertLess(F[1, 0], 0.0)      # H pulled back toward C
+        self.assertGreater(F[0, 0], 0.0)   # C pulled toward H
+        h = 1e-5
+        xp, xm = x.copy(), x.copy()
+        xp[1, 0] += h
+        xm[1, 0] -= h
+        fd = -(drv._bond_wall_energy(xp) - drv._bond_wall_energy(xm)) / (2 * h)
+        self.assertAlmostEqual(F[1, 0], fd, places=6)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

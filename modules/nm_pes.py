@@ -345,7 +345,9 @@ class NMPESDriver:
 
     def __init__(self, model_path: str,
                  bond_wall_factor: float = 1.9,
-                 bond_wall_stiffness: float = 0.2):
+                 bond_wall_stiffness: float = 0.2,
+                 xh_wall_factor: float = 1.3,
+                 xh_wall_stiffness: float = 1.0):
         """
         Args:
             model_path          : path to NMKRRPESModel pickle
@@ -356,6 +358,20 @@ class NMPESDriver:
                                   during 300 K IR simulations without retraining.
             bond_wall_stiffness : wall spring constant (Ha/Å²).  0.2 Ha/Å²
                                   gives ~1.6 kcal/mol at 0.1 Å past cutoff.
+            xh_wall_factor      : same idea for each H and its nearest heavy
+                                  atom at equilibrium (C-H 1.09 Å → wall at
+                                  1.42 Å for 1.3).  The KRR NM-PES has an
+                                  extrapolation hole where several C-H bonds
+                                  stretch together to 1.3-2.4 Å at only a few
+                                  kcal/mol; ZPE-initialised 300 K MD falls into
+                                  it within ~0.5 ps and the C-H stretch band
+                                  disappears from the IR spectrum.  Set ≤ 0 to
+                                  disable.
+            xh_wall_stiffness   : X-H wall spring constant (Ha/Å²).
+
+        The walls act in energy() and forces() only; analytic_hessian() and
+        nm_frequencies() report the bare ML-PES curvature (the walls are zero
+        near equilibrium).
         """
         self._model        = NMKRRPESModel.load(model_path)
         self.symbols       = self._model.symbols
@@ -382,6 +398,21 @@ class NMPESDriver:
                 d0 = float(np.linalg.norm(eq_coords[i] - eq_coords[j]))
                 if d0 < 2.0:   # covalent heavy-atom bond threshold (Å)
                     self._bond_pairs.append((i, j, d0, bond_wall_factor * d0))
+        # ── X-H wall: each H to its nearest heavy atom at equilibrium ────────
+        self._xh_wall_k = float(xh_wall_stiffness)
+        self._xh_pairs  = []  # list of (h, x, d_eq, d_cut)
+        if xh_wall_factor and xh_wall_factor > 0:
+            heavy = [k for k, s_ in enumerate(self.symbols) if s_ != 'H']
+            for h, s_ in enumerate(self.symbols):
+                if s_ != 'H' or not heavy:
+                    continue
+                d = [float(np.linalg.norm(eq_coords[h] - eq_coords[x])) for x in heavy]
+                x = heavy[int(np.argmin(d))]
+                d0 = min(d)
+                self._xh_pairs.append((h, x, d0, xh_wall_factor * d0))
+        if self._xh_pairs:
+            print(f"    X-H wall : {len(self._xh_pairs)} bonds, "
+                  f"cutoff={xh_wall_factor:.2f}×d_eq, k={xh_wall_stiffness} Ha/Å²")
         if self._bond_pairs:
             print(f"    Bond wall: {len(self._bond_pairs)} heavy-atom bonds, "
                   f"cutoff={bond_wall_factor:.2f}×d_eq, k={bond_wall_stiffness} Ha/Å²")
@@ -392,11 +423,17 @@ class NMPESDriver:
     def _bond_wall_energy(self, coords: np.ndarray) -> float:
         """Harmonic repulsion energy (Hartree) for elongated heavy-atom bonds."""
         E = 0.0
-        for i, j, _, d_cut in self._bond_pairs:
-            d = float(np.linalg.norm(coords[i] - coords[j]))
-            if d > d_cut:
-                E += 0.5 * self._bond_wall_k * (d - d_cut) ** 2
+        for pairs, k in self._wall_sets():
+            for i, j, _, d_cut in pairs:
+                d = float(np.linalg.norm(coords[i] - coords[j]))
+                if d > d_cut:
+                    E += 0.5 * k * (d - d_cut) ** 2
         return E
+
+    def _wall_sets(self):
+        """(pairs, stiffness) for the heavy-atom and X-H walls."""
+        return ((self._bond_pairs, self._bond_wall_k),
+                (getattr(self, '_xh_pairs', []), getattr(self, '_xh_wall_k', 0.0)))
 
     def _bond_wall_forces(self, coords: np.ndarray) -> np.ndarray:
         """Force contribution (Ha/Å) from bond-distance wall.
@@ -406,13 +443,14 @@ class NMPESDriver:
         F_j = −∂E/∂r_j = −k (d − d_cut) · (r_j − r_i) / d   (pulls j toward i)
         """
         F = np.zeros_like(coords)
-        for i, j, _, d_cut in self._bond_pairs:
-            diff = coords[j] - coords[i]            # vector i→j
-            d    = float(np.linalg.norm(diff))
-            if d > d_cut and d > 1e-6:
-                f_mag = self._bond_wall_k * (d - d_cut) / d   # Ha/Å per unit vector
-                F[i] += f_mag * diff                # pulls i toward j
-                F[j] -= f_mag * diff                # pulls j toward i
+        for pairs, k in self._wall_sets():
+            for i, j, _, d_cut in pairs:
+                diff = coords[j] - coords[i]            # vector i→j
+                d    = float(np.linalg.norm(diff))
+                if d > d_cut and d > 1e-6:
+                    f_mag = k * (d - d_cut) / d         # Ha/Å per unit vector
+                    F[i] += f_mag * diff                # pulls i toward j
+                    F[j] -= f_mag * diff                # pulls j toward i
         return F
 
     def energy(self, coords: np.ndarray) -> float:
