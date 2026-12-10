@@ -58,6 +58,12 @@ Dipoles and IR (see diabml/workflow/dipoles.py and ir.py):
     python -m diabml.workflow.ch2oo dynamics_report RUN               # dynamics_9d.html: trajectory diagnostics
     python -m diabml.workflow.ch2oo vci_report RUN                    # vci_9d.html: results and full methods
     python -m diabml.workflow.ch2oo ir RUN    ([ir] surface = "well9d") # spectra on the 9-D well, no restraints
+
+UV band (see diabml/workflow/uv.py and uv_parallel.py; docs/uv_workflow.md):
+    python -m diabml.workflow.ch2oo uv_states RUN             # which model state is the bright B state at FC
+    python -m diabml.workflow.ch2oo tdm       RUN --jobs 4    # SA-CASSCF transition dipoles -> data/tdm.npz
+    python -m diabml.workflow.ch2oo tdm_fit   RUN             # eigenvector test: diabatic TDM vs direct fit
+    python -m diabml.workflow.uv_parallel RUN NEW_AL_RUN --cores 8   # tdm + tdm_fit beside a uv_active round
     python -m diabml.workflow.ch2oo ir_replot  RUN            # redraw IR3/IR4 and ir.html from the saved spectra
     python -m diabml.workflow.ch2oo vib_levels RUN            # quantum levels on the well polynomial -> RUN/vib_levels.html
 
@@ -1535,7 +1541,7 @@ figcaption,.src{{color:var(--muted);font-size:14px}} pre{{background:var(--panel
 
 # ------------------------------------------------------------------------------------------------ cli
 STAGES = ['init', 'refs', 'status', 'ladder', 'nacs', 'propose', 'compute', 'merge', 'train', 'figures', 'tables',
-          'report', 'production', 'explore', 'fill', 'audit', 'repair', 'track', 'dipoles', 'dipole_fit', 'ir', 'gs_grid', 'vib_levels', 'method_cut', 'ir_replot', 'freeze', 'shell', 'shell_check', 'well9d', 'well9d_fit', 'well9d_tz', 'well9d_vpt2', 'well9d_dipole', 'well9d_vci', 'well9d_bands', 'well9d_isotopes', 'well9d_compare', 'rpmd9d', 'rpmd_plan', 'dynamics_report', 'rpmd_check', 'well9d_extend', 'vci_report', 'all']
+          'report', 'production', 'explore', 'fill', 'audit', 'repair', 'track', 'dipoles', 'dipole_fit', 'ir', 'gs_grid', 'vib_levels', 'method_cut', 'ir_replot', 'freeze', 'shell', 'shell_check', 'well9d', 'well9d_fit', 'well9d_tz', 'well9d_vpt2', 'well9d_dipole', 'well9d_vci', 'well9d_bands', 'well9d_isotopes', 'well9d_compare', 'rpmd9d', 'rpmd_plan', 'dynamics_report', 'rpmd_check', 'well9d_extend', 'vci_report', 'uv_states', 'tdm', 'tdm_fit', 'all']
 
 
 def main(argv=None):
@@ -1546,7 +1552,7 @@ def main(argv=None):
     ap.add_argument('--template', default='quick', help=f'for init: {", ".join(C.TEMPLATES)}')
     ap.add_argument('--refs', help='init: the refs.npz this run starts from (refs.file, relative to the run folder)')
     ap.add_argument('--orca', help='audit, track: the ORCA folder (or the orca executable)')
-    ap.add_argument('--jobs', type=int, help='audit: ORCA runs in parallel; dipoles, ir: processes')
+    ap.add_argument('--jobs', type=int, help='audit: ORCA runs in parallel; dipoles, tdm, ir: processes')
     ap.add_argument('--name', help='freeze: the name of the frozen surface (models/surfaces/<name>.npz)')
     ap.add_argument('--batch', type=int, help='shell, well9d: compute this batch only (default: all)')
     ap.add_argument('-v', '--verbose', action='store_true',
@@ -1578,6 +1584,7 @@ def main(argv=None):
         sys.exit(f'{a.stage} belongs to active-learning runs: make one with --template active ([active] enabled = true)')
     from . import active, audit, dipoles, explore, fill, ir, production, repair, track, vib_levels, gs_grid, method_cut, shell
     from . import well9d, vci9, vci_report, isotopes9, compare9, rpmd9, dynamics_report, rpmd_check, extend9
+    from . import uv
     for st in todo:
         run.open_log(st)
         t0 = time.time()
@@ -1613,6 +1620,9 @@ def main(argv=None):
          'rpmd_check': lambda: rpmd_check.stage_rpmd_check(run, a.jobs, a.orca),
          'well9d_extend': lambda: extend9.stage_well9d_extend(run, a.jobs, a.orca),
          'vci_report': lambda: vci_report.stage_vci_report(run),
+         'uv_states': lambda: uv.stage_uv_states(run),
+         'tdm': lambda: uv.stage_tdm(run, a.jobs),
+         'tdm_fit': lambda: uv.stage_tdm_fit(run),
          'gs_grid': lambda: gs_grid.stage_gs_grid(run, a.jobs, a.orca),
          'method_cut': lambda: method_cut.stage_method_cut(run, a.jobs, a.orca),
          'train': lambda: stage_train(run),

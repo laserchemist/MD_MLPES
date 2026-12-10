@@ -1,0 +1,127 @@
+# UV band of CH2OO: transition dipoles, the eigenvector test, and UV active learning
+
+This guide covers the code for steps 2 and 4–6 of the UV plan ("Plan: testing the CH2OO diabatic surface against the
+UV excitation profile"), plus the digitized experimental spectra the later steps compare with. Experimental
+targets: Vansco, Li & Lester, *J. Chem. Phys.* **147**, 013907 (2017), and the papers it cites.
+
+| Step | What | Command | Output |
+|---|---|---|---|
+| 1 | Digitized absorption spectra | `python -m diabml.digitize dawes2015 ja510736d.pdf` | `data/reference/dawes2015_fig2_*.csv` |
+| 2 | Which model state is the bright B state | `python -m diabml.workflow.ch2oo uv_states RUN` | `results/uv_states.json`, `figures/UV1_states.png` |
+| 4 | SA-CASSCF transition dipoles at every reference point | `python -m diabml.workflow.ch2oo tdm RUN --jobs 4` | `data/tdm.npz`, `results/tdm.json` |
+| 5 | The eigenvector test | `python -m diabml.workflow.ch2oo tdm_fit RUN` | `models/tdm_*.pt`, `results/tdm_fit.json`, `figures/UV2–UV4` |
+| 6 | Active learning over the Franck–Condon zone | `init AL --template uv_active`, then `all AL` | a new round, as for any active-learning run |
+| 4–6 | Both lanes at once | `python -m diabml.workflow.uv_parallel RUN AL --cores 8` | all of the above |
+
+`RUN` is an energy run folder with `data/refs.npz` (made by this workflow, so it carries `meta['spec']`, the CAS
+settings) and `models/production.pt`. Use `[uv] model = "..."` in its `config.toml` for another model.
+
+## Setup
+
+```bash
+pip install -e ".[qc,test]"      # numpy, scipy, matplotlib, torch, pyscf, pytest
+python -m pytest -q tests/test_tdm.py tests/test_digitize.py     # about 40 s
+```
+
+## Running steps 4–6 in parallel
+
+```bash
+caffeinate -i python -m diabml.workflow.uv_parallel runs/<production run> runs/<new AL round> --cores 8
+#   --tdm-share 0.5      fraction of the cores for lane A (default half)
+#   --engine orca        lane B computes new points with ORCA (template default; ORCA_PATH) or pyscf
+#   --skip A | --skip B  run one lane only;   --dry-run  print the commands only
+```
+
+It first runs `uv_states` (seconds) to find the bright state, writes the AL round's `config.toml` from the
+`uv_active` template with state weights `1.0` on the bright state, `0.25` on S0 and `0.5` on the others, then starts
+two lanes:
+
+- **Lane A (steps 4–5):** `tdm --jobs nA` → `uv_states` (bright state now from the ab initio moments) → `tdm_fit`.
+  PySCF runs one thread per process.
+- **Lane B (step 6):** `all` on the AL round: refs, ladder, propose, compute, merge, train, figures, tables, report.
+
+Console output of each lane: `RUN/logs/uv_lane_A.out`, `AL/logs/uv_lane_B.out`; per-stage logs as usual. Both lanes
+resume where they stopped: rerun the same command after an interruption.
+
+Afterwards: `python -m diabml.workflow.ch2oo production AL` for the refined surface, then
+`uv_parallel AL <next round> ...` or `uv_parallel AL X --skip B` to redo the test on it.
+
+## What each stage does
+
+### `uv_states` (step 2)
+Diagonalises the energy model's diabatic matrix at the Franck–Condon point (`[uv] fc`, default the CH2OO reference
+geometry) and along the r(O–O) cut through it. For each adiabatic state it reports the vertical energy and the
+weights of the five structures (three CH2O + O(¹D) components, the CH2O(T₁) + O(³P) biradical, the CH2O⁺ + O⁻
+zwitterion). The bright state is chosen, in order of preference, from the ab initio |μ₀ₖ| near FC in `data/tdm.npz`,
+from one SA-CASSCF at FC at the data's level (`[uv] fc_abinitio`, about 15 s), or from the largest biradical weight.
+The ab initio choice matters: on a poorly trained model the biradical heuristic picked the wrong state in testing.
+
+### `tdm` (step 4)
+For every reference point, the same SA-CASSCF as the data (PySCF, field-free, from scratch). A point counts only if
+all its roots reproduce the stored SA-CASSCF energies to `[uv] tol_uEh` (100 µEh), so the moments belong to the data's
+own solution; failures are retried from the orbitals of matched neighbours (`[uv] retries`). The moments come from
+the one-particle transition density of the CI vectors (`diabml/refs/transition.py`):
+
+```
+mu_kl = - sum_ij (C_act gamma^kl C_act^T)_ij <i|r|j>,    gamma^kl_pq = <k|a+_p a_q|l>
+```
+
+with the core and nuclear terms added on the diagonal (unrelaxed permanent dipoles). Units a.u. (e·bohr), the
+molecular frame of `ch2oo_xyz`. `data/tdm.npz`: `tdm_au (N, n, n, 3)`, `e_cas`, `osc` (oscillator strengths from the
+lowest root), `status` (`ok`, `other solution`, `failed`).
+
+### `tdm_fit` (step 5): the eigenvector test
+`diabml/tdm.py`. A network learns the diabatic dipole matrix μᵈ(R) (5×5 in-plane vectors); adiabatic moments follow
+by the rotation that gives the energies, with the eigenvectors U(R) frozen from the energy model:
+
+```
+mu^a_kl(R) = sum_ij U_ik(R) U_jl(R) mu^d_ij(R)
+```
+
+The control is a network of the same size fitted directly to the adiabatic moments. If the eigenvectors are right,
+μᵈ is smooth and the diabatic model should match or beat the control, and learn faster with fewer points (the
+learning curve, `figures/UV3`). Both use a sign-free loss, because each state's CI phase and each eigenvector's sign
+are arbitrary: `|p|² + |m|² − 2|p·m|` for transition moments, plain squared error for permanent dipoles. Pairs
+involving a state within `[uv] min_gap_eV` of another state are left out, because nearly degenerate states mix
+freely. Points beyond `[uv] r_max` are left out too, because the O(¹D) components become degenerate there.
+
+`results/tdm_fit.json` records, per seed and per model, the |μ| RMSE (D) and median angle error for each state
+pair on the held-out set, the learning curve, and the bright state at FC: vertical energy, |μ₀B|, f and the angle of
+μ₀B to the O–O bond. Experiment: 37(1)° between the transition moment and the recoil direction. Earlier theory put
+the moment about 30° from the O–O bond.
+
+### `uv_active` template (step 6)
+An active-learning round as for `active`, aimed at the UV band. The candidates come from
+r(O–O) 1.22–2.3 Å, ∠COO 100–135°, r(C–O) 1.20–1.36 Å and ∠HCO 112–128°; coordinates the data do not have are ignored.
+S0 must be within 1 eV of CH2O + O(¹D). The committee score weights the bright state 1.0 and S0 0.25.
+
+## Checks done
+
+- SA4-CASSCF(8,6)/6-31G* at the reference geometry (r(O–O) 1.35 Å, ∠COO 117.7°) reproduces the shipped energies to
+  below 1 µEh. S1 is the bright state: 4.35 eV vertical (experiment 3.70 eV at the band peak), |μ₀₁| = 2.63 D,
+  f = 0.114, 27° from the O–O bond. S2 and S3 are nearly dark (0.26 and 0.03 D). The out-of-plane component is
+  exactly 0, as it should be for A′ states.
+- End to end on a 45-point CASSCF grid: refs, train, `uv_parallel` with both lanes (tdm on 45/45 points; one AL round
+  with 4 new points), `tdm_fit` (FC: S1, 2.32 D, f = 0.09, 27°). With 36 training points and a briefly trained
+  energy model the two TDM models tie. The real test needs the production data.
+- Unit tests (`tests/test_tdm.py`). The loss is invariant to state signs. On a synthetic system with a sharp
+  avoided crossing, the diabatic model recovers the moments and beats the direct fit. The PySCF transition-dipole
+  matrix is symmetric, and its diagonal equals each state's own dipole.
+
+## Caveats
+
+- The moments are SA-CASSCF moments, while the energies may be NEVPT2. Where SC-NEVPT2 reorders roots,
+  `ref.extra['state_order']` permutes the moments to match the energy order. QD-NEVPT2 moments from ORCA at a few
+  points are the next refinement.
+- Points repaired or computed with ORCA may land on another SA-CASSCF solution in PySCF. Those points are marked
+  `other solution` and left out, as in the `dipoles` stage.
+- The `tdm` checkpoint is tied to the list of points, so a merged AL round recomputes the moments of every point.
+
+## Digitized spectra (step 1)
+
+`python -m diabml.digitize dawes2015 <ja510736d.pdf> --overlay check.png --plot replot.png` reads Fig. 2 of Dawes,
+Jiang & Guo, *JACS* **137**, 50 (2015). It contains Ting et al. 2014 (solid line, 438 points), Sheps 2013 (dotted
+line, 155 dots), Beames et al. 2012 (squares, 29 of about 40 markers) and the 1-D MRCI-F12 calculation (red, 558
+points). All are normalised to the band peak; `diabml.digitize.absolute_scale` puts them on σ(340 nm) =
+1.23×10⁻¹⁷ cm² (Ting). Each CSV header records the calibration and what is uncertain. The journal figure is not stored:
+keep the PDF and rerun. `data/reference/ch2oo_uv_targets.json` holds the VMI targets (β, χ, TKER, D₀, thresholds).
