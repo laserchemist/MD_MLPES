@@ -110,6 +110,25 @@ DEFAULTS = {
         'gap_fraction': 0.15,       # gap split: fraction of points (smallest adjacent-state gap) held out
         'split_r_OO': 1.8,          # r_OO split: train at r_OO <= this (Angstrom), test beyond
     },
+    'uv_dyn': {                     # UV band, steps 7-8 (diabml/workflow/uv_dyn.py): ensemble spectrum and FSSH
+        'tdm_kind': 'diabatic',     # transition moments from models/tdm_<kind>.pt (diabatic: through the eigenvectors)
+        'n_samples': 2000,          # Wigner samples of S0 (v = 0, harmonic)
+        'min_cm': 100.0,            # normal modes below this are not sampled (translations, rotations)
+        'seed': 0,
+        'broadening_eV': 0.05,      # Gaussian standard deviation per sample
+        'E_min_eV': 2.4, 'E_max_eV': 6.0,
+        'wavelengths_nm': [355.0, 389.0],   # FSSH excitation wavelengths (Vansco 2017 VMI: 364-417 nm; 308, 330, 355 nm)
+        'align': 'peak',            # peak: shift the model's band onto the 335 nm peak before choosing starts; none
+        'window_eV': 0.05,          # starts: bright-state vertical energy within this of the photon energy
+        'n_traj': 50,               # trajectories per wavelength
+        'dt_fs': 0.2,               # time step (the restrained C-H frame needs <= 0.25 fs)
+        't_max_fs': 300.0,
+        'r_diss': 4.0,              # Angstrom: dissociated beyond this r_OO
+        'decoherence': 0.1,         # hartree; energy-based decoherence constant C (0 switches it off)
+        'reverse_frustrated': False,
+        'record_every': 5,          # steps between stored points of each trajectory
+        'jobs': 4,                  # processes (one thread each)
+    },
     'audit': {
         'orca': '',                 # ORCA folder or executable (or --orca, or the ORCA_PATH environment variable)
         'jobs': 6, 'tol_uEh': 50.0, 'retries': 2, 'qd': True, 'maxcore': 2000, 'timeout_s': 3600,

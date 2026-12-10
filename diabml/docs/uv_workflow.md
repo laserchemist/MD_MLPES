@@ -1,6 +1,6 @@
 # UV band of CH2OO: transition dipoles, the eigenvector test, and UV active learning
 
-This guide covers the code for steps 2 and 4–6 of the UV plan ("Plan: testing the CH2OO diabatic surface against the
+This guide covers the code for steps 2 and 4–8 of the UV plan ("Plan: testing the CH2OO diabatic surface against the
 UV excitation profile"), plus the digitized experimental spectra the later steps compare with. Experimental
 targets: Vansco, Li & Lester, *J. Chem. Phys.* **147**, 013907 (2017), and the papers it cites.
 
@@ -12,6 +12,8 @@ targets: Vansco, Li & Lester, *J. Chem. Phys.* **147**, 013907 (2017), and the p
 | 5 | The eigenvector test | `python -m diabml.workflow.ch2oo tdm_fit RUN` | `models/tdm_*.pt`, `results/tdm_fit.json`, `figures/UV2–UV4` |
 | 6 | Active learning over the Franck–Condon zone | `init AL --template uv_active`, then `all AL` | a new round, as for any active-learning run |
 | 4–6 | Both lanes at once | `python -m diabml.workflow.uv_parallel RUN AL --cores 8` | all of the above |
+| 7 | Nuclear-ensemble absorption spectrum | `python -m diabml.workflow.ch2oo uv_spectrum RUN` | `data/uv_ensemble.npz`, `results/uv_spectrum.json`, `figures/UV5` |
+| 8 | Surface hopping from the bright state | `python -m diabml.workflow.ch2oo uv_fssh RUN --jobs 6` | `data/fssh.jsonl`, `results/uv_fssh.json`, `figures/UV6–UV7` |
 
 `RUN` is an energy run folder with `data/refs.npz` (made by this workflow, so it carries `meta['spec']`, the CAS
 settings) and `models/production.pt`. Use `[uv] model = "..."` in its `config.toml` for another model.
@@ -107,6 +109,60 @@ an advantage or they don't.
 An active-learning round as for `active`, aimed at the UV band. The candidates come from
 r(O–O) 1.22–2.3 Å, ∠COO 100–135°, r(C–O) 1.20–1.36 Å and ∠HCO 112–128°; coordinates the data do not have are ignored.
 S0 must be within 1 eV of CH2O + O(¹D). The committee score weights the bright state 1.0 and S0 0.25.
+
+### `uv_spectrum` (step 7): the band from a nuclear ensemble
+`diabml/dynamics/photo.py` and `diabml/workflow/uv_dyn.py`. The stage starts at the S0 minimum of one ensemble
+member's matrix (`[uv] model`, `[uv] member`) on the planar molecule, with the C–H frame held by the same stiff
+restraints as the explore trajectories. It takes the normal modes there and draws `[uv_dyn] n_samples` geometries and
+velocities from the harmonic v = 0 Wigner distribution. At each sample it computes the vertical energies, μ₀ₖ from
+`models/tdm_<tdm_kind>.pt` (the default `diabatic` goes through the eigenvectors), and
+f₀ₖ = ⅔ ΔE |μ₀ₖ|². It then sums Gaussians of width `broadening_eV`:
+
+σ(E) = 1.0975×10⁻¹⁶ cm² eV × (1/N) Σᵢ Σₖ f₀ₖ(Rᵢ) g(E − ΔE₀ₖ(Rᵢ))
+
+so the band's area is its oscillator strength. `UV5_spectrum.png` overlays the digitized Ting 2014 band in absolute
+units (σ(340 nm) = 1.23×10⁻¹⁷ cm²) and the Beames and Sheps shapes. `results/uv_spectrum.json` gives the peak, the
+FWHM, σ at the peak and at 340 nm, f over Ting's range against Ting's own f (about 0.10), and the shift that puts the
+model peak at 335 nm. The second panel shows the reflection principle: the vertical energy and f at every sample
+against r(O–O). A classical ensemble gives the envelope only; the weak vibronic structure of the red tail needs the
+wavepacket (step 9).
+
+### `uv_fssh` (step 8): surface hopping, O(¹D) TKER and β
+For each wavelength in `[uv_dyn] wavelengths_nm`, the stage draws `n_traj` starts from the ensemble. A sample
+qualifies when its bright-state vertical energy is within `window_eV` of the photon energy, and samples are drawn
+with probability proportional to f. With `align = "peak"` the photon energy is first moved by the spectrum's shift,
+so a wavelength excites the same part of the band as in experiment. The window doubles if it holds fewer than 20
+samples.
+
+Each trajectory is FSSH on the same single matrix:
+- **Electrons** use local diabatization: over a step the learned matrix is the diabatic Hamiltonian, so the
+  amplitudes stay exact through narrow avoided crossings.
+- **Hops** use Granucci–Persico–Toniolo probabilities.
+- **On a hop**, velocities are rescaled along d_kl.
+- **Decoherence** is energy-based (C = `decoherence` hartree).
+- **Nuclei** move by velocity Verlet with `dt_fs` = 0.2.
+
+A trajectory stops when r(O–O) > `r_diss` (dissociated) or at `t_max_fs` (bound). Finished trajectories are
+appended to `data/fssh.jsonl`, so rerunning the command resumes where it stopped.
+
+`results/uv_fssh.json` reports, per wavelength:
+- yield and dissociation time;
+- final adiabatic state, and the diabatic structure it ends in (which O(¹D) component, or another channel);
+- hops per trajectory and the largest energy drift;
+- TKER of O against CH₂O (cm⁻¹), and TKER / E_avl, where E_avl = total energy − the channel's asymptote;
+- β = 2⟨P₂(cos χ)⟩, with χ between μ₀B at t = 0 (rotated into that sample's frame) and the O recoil velocity.
+
+These are compared with Vansco 2017: β = 0.93(4), χ = 37(1)°, TKER / E_avl = 0.43(3), and ⟨TKER⟩ = 3800 cm⁻¹ at
+389 nm and 3400 cm⁻¹ at 417 nm.
+
+Caveats:
+- The dynamics is planar, so only A′ states are included.
+- Classical nuclei carry the sampled zero-point energy, which inflates E_avl and TKER relative to experiment.
+  Compare TKER / E_avl first.
+- The run uses one ensemble member's matrix, so its couplings are the model's own.
+
+Cost: about 6 ms per step for the 5×5 matrix and its Jacobian. With `t_max_fs` = 300 and `dt_fs` = 0.2 that is at
+most about 10 s per trajectory per process, and CH₂OO usually dissociates within 100 fs.
 
 ## Checks done
 

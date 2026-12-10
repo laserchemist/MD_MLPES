@@ -64,6 +64,8 @@ UV band (see diabml/workflow/uv.py and uv_parallel.py; docs/uv_workflow.md):
     python -m diabml.workflow.ch2oo tdm       RUN --jobs 4    # SA-CASSCF transition dipoles -> data/tdm.npz
     python -m diabml.workflow.ch2oo tdm_fit   RUN             # eigenvector test: diabatic TDM vs direct fit
     python -m diabml.workflow.uv_parallel RUN NEW_AL_RUN --cores 8   # tdm + tdm_fit beside a uv_active round
+    python -m diabml.workflow.ch2oo uv_spectrum RUN             # nuclear-ensemble UV band vs experiment
+    python -m diabml.workflow.ch2oo uv_fssh   RUN --jobs 6    # surface hopping: O(1D) yield, TKER, beta
     python -m diabml.workflow.ch2oo ir_replot  RUN            # redraw IR3/IR4 and ir.html from the saved spectra
     python -m diabml.workflow.ch2oo vib_levels RUN            # quantum levels on the well polynomial -> RUN/vib_levels.html
 
@@ -1541,7 +1543,7 @@ figcaption,.src{{color:var(--muted);font-size:14px}} pre{{background:var(--panel
 
 # ------------------------------------------------------------------------------------------------ cli
 STAGES = ['init', 'refs', 'status', 'ladder', 'nacs', 'propose', 'compute', 'merge', 'train', 'figures', 'tables',
-          'report', 'production', 'explore', 'fill', 'audit', 'repair', 'track', 'dipoles', 'dipole_fit', 'ir', 'gs_grid', 'vib_levels', 'method_cut', 'ir_replot', 'freeze', 'shell', 'shell_check', 'well9d', 'well9d_fit', 'well9d_tz', 'well9d_vpt2', 'well9d_dipole', 'well9d_vci', 'well9d_bands', 'well9d_isotopes', 'well9d_compare', 'rpmd9d', 'rpmd_plan', 'dynamics_report', 'rpmd_check', 'well9d_extend', 'vci_report', 'uv_states', 'tdm', 'tdm_fit', 'all']
+          'report', 'production', 'explore', 'fill', 'audit', 'repair', 'track', 'dipoles', 'dipole_fit', 'ir', 'gs_grid', 'vib_levels', 'method_cut', 'ir_replot', 'freeze', 'shell', 'shell_check', 'well9d', 'well9d_fit', 'well9d_tz', 'well9d_vpt2', 'well9d_dipole', 'well9d_vci', 'well9d_bands', 'well9d_isotopes', 'well9d_compare', 'rpmd9d', 'rpmd_plan', 'dynamics_report', 'rpmd_check', 'well9d_extend', 'vci_report', 'uv_states', 'tdm', 'tdm_fit', 'uv_spectrum', 'uv_fssh', 'all']
 
 
 def main(argv=None):
@@ -1584,7 +1586,7 @@ def main(argv=None):
         sys.exit(f'{a.stage} belongs to active-learning runs: make one with --template active ([active] enabled = true)')
     from . import active, audit, dipoles, explore, fill, ir, production, repair, track, vib_levels, gs_grid, method_cut, shell
     from . import well9d, vci9, vci_report, isotopes9, compare9, rpmd9, dynamics_report, rpmd_check, extend9
-    from . import uv
+    from . import uv, uv_dyn
     for st in todo:
         run.open_log(st)
         t0 = time.time()
@@ -1623,6 +1625,8 @@ def main(argv=None):
          'uv_states': lambda: uv.stage_uv_states(run),
          'tdm': lambda: uv.stage_tdm(run, a.jobs),
          'tdm_fit': lambda: uv.stage_tdm_fit(run),
+         'uv_spectrum': lambda: uv_dyn.stage_uv_spectrum(run),
+         'uv_fssh': lambda: uv_dyn.stage_uv_fssh(run, a.jobs),
          'gs_grid': lambda: gs_grid.stage_gs_grid(run, a.jobs, a.orca),
          'method_cut': lambda: method_cut.stage_method_cut(run, a.jobs, a.orca),
          'train': lambda: stage_train(run),
