@@ -105,3 +105,41 @@ def test_mode_selection_batch_forces_and_co_action():
     assert abs(n + 0.5) < 1e-3 and Eco < 1e-4 and 0.1 < hw < 0.4
     zpe, nu = P.product_zpe(ps, R0)
     assert len(nu) >= 1 and abs(zpe - 0.5 * nu.sum() / P.EV_CM) < 1e-12
+
+
+def test_damped_dihedral_and_fragment_energies():
+    pytest = __import__('pytest')
+    pytest.importorskip('ase')
+    st = _Stub()
+    plain = P.PhotoSurface(st, st.meta['coord_names'], st.meta['fixed_coordinates'])
+    damp = P.PhotoSurface(st, st.meta['coord_names'], st.meta['fixed_coordinates'], damp_dihedral=True)
+    R0 = plain.minimize()
+    rng = np.random.default_rng(1)
+    # same minimum, same forces near it (the damping factor is 1 with zero slope where the dihedral term is 0)
+    R = R0 + 0.002 * rng.standard_normal(R0.shape)
+    assert np.abs(plain.solve(R)['F'] - damp.solve(R)['F']).max() < 2e-2
+    # batched and single-geometry restraint energies agree for the damped kind
+    Rb = R0[None] + 0.02 * rng.standard_normal((6, 5, 3))
+    E, _ = damp.energies_forces_batch(Rb)
+    assert abs(E[2] - damp.solve(Rb[2])['E'][0]) < 1e-10
+    # near-linear C-O1-O2 with O2 pushed out of plane: plain dihedral term is ill-conditioned, damped one is small
+    Rl = R0.copy()
+    b = (R0[1] - R0[0]) / np.linalg.norm(R0[1] - R0[0])
+    Rl[2] = R0[1] + 3.0 * b + np.array([0.0, 0.0, 0.01])
+    Ud = float(P._restraint_batch(torch.tensor(Rl[None]), damp.surface.terms)
+               - P._restraint_batch(torch.tensor(Rl[None]), [t for t in damp.surface.terms if t[0] != 'dihedral_damped']))
+    Up = float(P._restraint_batch(torch.tensor(Rl[None]), plain.surface.terms)
+               - P._restraint_batch(torch.tensor(Rl[None]), [t for t in plain.surface.terms if t[0] != 'dihedral']))
+    assert Ud < 1e-3 and Up > 0.5
+    # fragment energies: pure CH2O rotation about its centre of mass is all rotation, no vibration, no TKER
+    m = plain.m
+    frag = [0, 1, 3, 4]
+    rc = (m[frag, None] * R0[frag]).sum(0) / m[frag].sum()
+    w = np.array([0.0, 0.0, 0.01])
+    v = np.zeros((5, 3))
+    v[frag] = np.cross(w, R0[frag] - rc)
+    v[2] = 0.0
+    tk_corr = P.fragment_recoil(R0, v, m)[0]
+    e = P.fragment_energies(R0, v, m)
+    kin = 0.5 * np.sum(m[:, None] * v * v) * P.AMU_A2_FS2_EV
+    assert abs(e['rot'] - kin) < 1e-10 and abs(e['vib_kinetic']) < 1e-10 and abs(e['tker'] - tk_corr) < 1e-12

@@ -59,7 +59,8 @@ def _photo_surface(run, ref=None):
     ref = ref or W.load_refs(run)
     uc = _uv(run)
     model = _member(_model(run), int(uc['member']))
-    return PhotoSurface(model, ref.coord_names, ref.meta.get('fixed', {}), n_states=int(uc['n_states'])), ref
+    return PhotoSurface(model, ref.coord_names, ref.meta.get('fixed', {}), n_states=int(uc['n_states']),
+                        damp_dihedral=bool(_dyn(run).get('damp_dihedral', False))), ref
 
 
 # ------------------------------------------------------------------------------------------------ experiment
@@ -423,7 +424,7 @@ def analyse_fssh(run, results, z, kb):
     Easym = _asymptotes(ps, z)
     chars = _end_character(ps, results)
     mu = z['mu_lab_au'][:, kb - 1, :]
-    from ..dynamics.photo import co_stretch_action, product_zpe
+    from ..dynamics.photo import co_stretch_action, fragment_energies, product_zpe
     try:
         zpe_p, nu_p = product_zpe(ps, z['R0'])
     except Exception as e:                                   # noqa: BLE001  (needs ase; analysis goes on without)
@@ -458,13 +459,30 @@ def analyse_fssh(run, results, z, kb):
         Eavl = np.array([r['E_tot'] - Easym[r['state']] for r, _ in diss])
         Eavl_q = Eavl - zpe_p
         # H2CO C-O stretch quanta: Gaussian binning (Bonnet and Rayez 1997) of the classical action
-        nco = []
+        nco, eco, parts = [], [], []
         for r, _ in diss:
             if 'R_end' in r:
-                o = co_stretch_action(ps, np.array(r['R_end']), np.array(r['v_end']), r['state'])
+                Re, ve = np.array(r['R_end']), np.array(r['v_end'])
+                parts.append(fragment_energies(Re, ve, ps.m))
+                o = co_stretch_action(ps, Re, ve, r['state'])
                 if o is not None:
                     nco.append(o[0])
+                    eco.append(o[1])
         nco = np.array(nco)
+        # where E_avl goes: TKER, CH2O rotation, CH2O vibration (kinetic part at r_diss; the C-O stretch energy);
+        # the residual is CH2O vibrational potential energy and what is still in the O...CH2O interaction at r_diss
+        if parts:
+            pr = {k_: np.array([p_[k_] for p_ in parts]) * EV_CM for k_ in ('tker', 'rot', 'vib_kinetic')}
+            eav = np.array([r['E_tot'] - Easym[r['state']] for r, _ in diss if 'R_end' in r]) * EV_CM
+            part = {'n_traj': len(parts), 'tker_cm': float(pr['tker'].mean()), 'h2co_rot_cm': float(pr['rot'].mean()),
+                    'h2co_vib_kinetic_cm': float(pr['vib_kinetic'].mean()),
+                    'h2co_co_stretch_cm': float(np.mean(eco) * EV_CM) if eco else None,
+                    'residual_cm': float((eav - pr['tker'] - pr['rot'] - pr['vib_kinetic']).mean()),
+                    'rot_fraction': float(np.mean(pr['rot'] / np.maximum(eav, 1.0))),
+                    'note': 'classical E_avl (no ZPE correction); residual = CH2O vibrational potential energy '
+                            '+ O...CH2O interaction left at r_diss'}
+        else:
+            part = None
         if len(nco):
             vmax = int(max(6, np.ceil(nco.max())))
             sd = gb / (2 * np.sqrt(2 * np.log(2)))
@@ -509,6 +527,7 @@ def analyse_fssh(run, results, z, kb):
              'tker_fraction_zpe_corrected': (float(np.mean(tker / np.maximum(Eavl_q, 1e-6))) if len(tker) else None),
              'h2co_internal_cm_mean': float((Eavl_q - tker).mean() * EV_CM) if len(tker) else None,
              'h2co_co_stretch': co,
+             'energy_partition': part,
              'beta': float(beta), 'beta_se': float(beta_se),
              'chi_deg_from_beta': (float(np.degrees(np.arccos(np.sqrt(np.clip((beta + 1) / 3, 0, 1)))))
                                    if np.isfinite(beta) else None),
@@ -525,6 +544,8 @@ def analyse_fssh(run, results, z, kb):
                    if w['tker_cm'] else 'n/a')
                 + (f' (ZPE-corrected {w["tker_fraction_zpe_corrected"]:.2f}, experiment 0.43)' if w['tker_cm'] else '')
                 + (f'; H2CO v(CO) most probable {co["most_probable_v_gb"]} (GB)' if co else '')
+                + (f'; partition TKER/rot/vib-kin/residual {part["tker_cm"]:.0f}/{part["h2co_rot_cm"]:.0f}/'
+                   f'{part["h2co_vib_kinetic_cm"]:.0f}/{part["residual_cm"]:.0f} cm-1' if part else '')
                 + f'; beta {beta:.2f} ± {beta_se:.2f} (experiment 0.93 ± 0.04); hops/traj {w["hops_per_traj"]:.1f}; '
                   f'max drift {w["energy_drift_eV_max"] * 1000:.0f} meV')
     np.savetxt(run.p('tables', 'uv_fssh.csv'), np.array(rows, float), delimiter=',', comments='',

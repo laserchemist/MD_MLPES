@@ -129,6 +129,7 @@ DEFAULTS = {
         'decoherence': 0.1,         # hartree; energy-based decoherence constant C (0 switches it off)
         'reverse_frustrated': False,
         'record_every': 5,          # steps between stored points of each trajectory
+        'damp_dihedral': True,      # H-C-O-O restraints scaled by sin^2(C-O-O): no flips near linear C-O-O
         'jobs': 4,                  # processes (one thread each)
         'gb_fwhm': 0.1,             # Gaussian binning width (quanta) for the H2CO C-O stretch
         'pimd': {'beads': 32, 'temperature_K': 150.0, 'n_chains': 8, 'equil_steps': 1000, 'steps': 4000,

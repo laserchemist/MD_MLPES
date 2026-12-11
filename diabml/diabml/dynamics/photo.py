@@ -106,6 +106,9 @@ def _restraint_batch(R, terms):
         elif kind == 'angle_diff':
             a, b = idx
             U = U + 0.5 * k * (_ang_b(*(R[:, i] for i in a)) - _ang_b(*(R[:, i] for i in b)) - x0) ** 2
+        elif kind == 'dihedral_damped':
+            s2 = torch.sin(_ang_b(*(R[:, i] for i in idx[1:]))) ** 2
+            U = U + k * s2 / x0[1] * (1 - torch.cos(_dih_b(*(R[:, i] for i in idx)) - x0[0]))
         else:
             U = U + k * (1 - torch.cos(_dih_b(*(R[:, i] for i in idx)) - x0))
     return U
@@ -116,14 +119,14 @@ class PhotoSurface:
     """One learned matrix (not an ensemble average: eigenvectors must come from a single matrix) on planar CH2OO,
     with the C-H frame restrained as in diabml.dynamics.monitor. n_states: the adiabatic states to hop among."""
 
-    def __init__(self, model, names, fixed=None, n_states=None, ref_geometry=None):
+    def __init__(self, model, names, fixed=None, n_states=None, ref_geometry=None, damp_dihedral=False):
         self.model, self.names = model, list(names)
         self.fixed = {k.lower(): float(v) for k, v in (fixed or {}).items()}
         geo = dict(self.fixed, **{k.lower(): v for k, v in (ref_geometry or {}).items()})
         self.atoms0 = ch2oo_atoms(**geo)
         self.coord_fn = ch2oo_coordinates(self.names)
         self.surface = reduced_restraints(CoordinateSurface(model, self.coord_fn), self.atoms0.positions,
-                                          free=self.names)
+                                          free=self.names, damp_dihedral=damp_dihedral)
         self.n_states = int(n_states or model.n_states)
         self.m = self.atoms0.get_masses()
 
@@ -426,6 +429,23 @@ def fragment_recoil(R, v, m):
     vrel = v[O2_] - vc
     mu = m[O2_] * M / (m[O2_] + M)
     return 0.5 * mu * float(vrel @ vrel) * AMU_A2_FS2_EV, vrel / (np.linalg.norm(vrel) + 1e-30)
+
+
+def fragment_energies(R, v, m):
+    """Kinetic energy split at the end of a trajectory (eV): TKER of O2 against CH2O, the CH2O rotational energy
+    (1/2 L^T I^-1 L about its centre of mass) and the rest of the CH2O kinetic energy (vibration). The CH2O
+    potential energy is not included; the internal energy minus rotation minus this kinetic part is it."""
+    frag = [0, 1, 3, 4]
+    tker, _ = fragment_recoil(R, v, m)
+    mf, Rf, vf = m[frag], R[frag], v[frag]
+    M = mf.sum()
+    rc, vc = (mf[:, None] * Rf).sum(0) / M, (mf[:, None] * vf).sum(0) / M
+    r, u = Rf - rc, vf - vc
+    k_int = 0.5 * float(np.sum(mf[:, None] * u * u)) * AMU_A2_FS2_EV
+    L = (mf[:, None] * np.cross(r, u)).sum(0)
+    I = np.einsum('i,ij->', mf, r * r) * np.eye(3) - np.einsum('i,ij,ik->jk', mf, r, r)
+    e_rot = 0.5 * float(L @ np.linalg.solve(I, L)) * AMU_A2_FS2_EV
+    return {'tker': tker, 'rot': e_rot, 'vib_kinetic': k_int - e_rot}
 
 
 def run_fssh(ps, R0, V0, state, dt=0.2, t_max=300.0, r_diss=4.0, decoherence=0.1, rng=None, every=5,

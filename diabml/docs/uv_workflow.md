@@ -157,6 +157,10 @@ Each trajectory is FSSH on the same single matrix:
 - **On a hop**, velocities are rescaled along d_kl.
 - **Decoherence** is energy-based (C = `decoherence` hartree).
 - **Nuclei** move by velocity Verlet with `dt_fs` = 0.2.
+- **Restraints.** With `damp_dihedral = true` (the default for these stages) each H–C–O–O dihedral restraint is
+  multiplied by sin²(C–O–O) / sin² of its reference value. The plain term is undefined at linear C–O–O and made
+  a few trajectories gain exactly 2 or 4 eV. At the S₀ minimum the two forms agree in value, slope and curvature.
+  Runs that already have `data/fssh.jsonl` from the undamped surface should move it aside before rerunning.
 
 A trajectory stops when r(O–O) > `r_diss` (dissociated) or at `t_max_fs` (bound). Finished trajectories are
 appended to `data/fssh.jsonl`, so rerunning the command resumes where it stopped.
@@ -176,6 +180,10 @@ Two more outputs address the zero-point energy:
   trajectory, both with Gaussian binning (Bonnet and Rayez; width `gb_fwhm`) and with standard rounding. It also
   reports the fraction of trajectories that end below the zero-point level. Vansco find about two quanta most
   probable at 417 nm.
+- **Energy partition.** `energy_partition` splits the classical E_avl at r_diss into TKER, CH₂O rotation
+  (½ Lᵀ I⁻¹ L about the CH₂O centre of mass), the rest of the CH₂O kinetic energy, and a residual (CH₂O
+  vibrational potential energy plus what is still in the O···CH₂O interaction). It also gives the mean C–O
+  stretch energy. It is recomputed from the stored end points whenever `uv_fssh` is rerun.
 
 These are compared with Vansco 2017: β = 0.93(4), χ = 37(1)°, TKER / E_avl = 0.43(3), and ⟨TKER⟩ = 3800 cm⁻¹ at
 389 nm and 3400 cm⁻¹ at 417 nm.
