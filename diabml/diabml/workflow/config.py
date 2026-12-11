@@ -70,6 +70,10 @@ DEFAULTS = {
         'learning_curve': {'enabled': True, 'n_train': [20, 40, 60, 90], 'test_fraction': 0.2},
         'restraint': {'enabled': False, 'weights': [0.0, 0.1, 1.0, 10.0], 'states': 'all', 'q_ref': 'auto',
                       'min_gap_eV': 0.1},
+        'region_weight': {'enabled': False, 'boost': 4.0,       # loss weight 1 + boost * exp(-d^2/2) near center
+                          'center': {'r_OO': 1.35, 'a_COO': 117.7, 'r_CO': 1.272, 'r_CH': 1.08, 'a_HCO': 118.0},
+                          'widths': {'r_OO': 0.1, 'a_COO': 8.0, 'r_CO': 0.06, 'r_CH': 0.05, 'a_HCO': 5.0},
+                          'state_weights': [1.0, 1.0, 1.0, 1.0]},
         'coupling_fit': {'enabled': False, 'weights': [0.0, 0.1, 1.0], 'charge_weight': 1.0, 'min_gap_eV': 0.1,
                          'cap': 5.0},
     },
@@ -90,6 +94,50 @@ DEFAULTS = {
         'spread_eV': 0.25, 'data_distance': 1.5, 'jump_meV': 5.0, 'force_max': 25.0, 'lookahead_fs': 5.0,
         'gap_eV': 0.25, 'massey': 0.1,
         'max_new': 40, 'train_after': False,
+    },
+    'uv': {                         # UV band of CH2OO: transition dipoles and the eigenvector test (diabml/workflow/uv.py)
+        'model': 'production.pt',   # energy model in models/ whose eigenvectors are tested
+        'member': 0,                # ensemble member whose matrix gives the eigenvectors (members are not averaged)
+        'fc': {},                   # Franck-Condon point; {} = CH2OO reference geometry (diabml.geometry.CH2OO_REF)
+        'fc_abinitio': True,        # uv_states: pick the bright state from one SA-CASSCF at FC when data/tdm.npz is absent
+        'jobs': 4,                  # tdm stage: PySCF processes (one thread each)
+        'tol_uEh': 100.0,           # tdm stage: SA-CASSCF energies must match the data this closely (same solution)
+        'retries': 2,               # tdm stage: retries from matched neighbours' orbitals
+        'r_max': 4.0,               # tdm_fit: leave out larger O-O distances (O(1D) components degenerate)
+        'min_gap_eV': 0.136,        # tdm_fit: drop a pair where either state is closer than this to another (5 mEh)
+        'n_states': 4,              # adiabatic states with ab initio moments (the SA roots)
+        'hidden': [64, 64], 'epochs': 4000, 'lr': 3e-3, 'diag_weight': 0.1,
+        'test_fraction': 0.15,      # fixed held-out test set for the eigenvector test
+        'seeds': [0, 1, 2],
+        'learning_curve': [0.05, 0.1, 0.25, 0.5, 1.0],   # fractions of the non-test points; [] to skip
+        'splits': ['gap', 'r_OO'],  # harder tests besides the random split; [] to skip (diabml.workflow.uv.tdm_split)
+        'gap_fraction': 0.15,       # gap split: fraction of points (smallest adjacent-state gap) held out
+        'split_r_OO': 1.8,          # r_OO split: train at r_OO <= this (Angstrom), test beyond
+    },
+    'uv_dyn': {                     # UV band, steps 7-8 (diabml/workflow/uv_dyn.py): ensemble spectrum and FSSH
+        'tdm_kind': 'diabatic',     # transition moments from models/tdm_<kind>.pt (diabatic: through the eigenvectors)
+        'n_samples': 5000,          # Wigner samples of S0 (harmonic; v = 0 at 0 K)
+        'temperatures_K': [0.0, 295.0],   # spectra at these temperatures (Beames: jet; Ting: room T); the first seeds uv_fssh
+        'sample_modes': 'model',    # model: only modes the surface describes get zero-point energy (C-H frame at rest); all
+        'min_cm': 100.0,            # normal modes below this are not sampled (translations, rotations)
+        'seed': 0,
+        'broadening_eV': 0.05,      # Gaussian standard deviation per sample
+        'E_min_eV': 2.4, 'E_max_eV': 6.0,
+        'wavelengths_nm': [308.0, 355.0, 363.69, 372.10, 380.40, 388.86, 397.08, 408.69, 417.29],   # Vansco 2017
+        'align': 'peak',            # peak: shift the model's band onto the 335 nm peak before choosing starts; none
+        'window_eV': 0.05,          # starts: bright-state vertical energy within this of the photon energy
+        'n_traj': 50,               # trajectories per wavelength
+        'dt_fs': 0.2,               # time step (the restrained C-H frame needs <= 0.25 fs)
+        't_max_fs': 300.0,
+        'r_diss': 4.0,              # Angstrom: dissociated beyond this r_OO
+        'decoherence': 0.1,         # hartree; energy-based decoherence constant C (0 switches it off)
+        'reverse_frustrated': False,
+        'record_every': 5,          # steps between stored points of each trajectory
+        'damp_dihedral': True,      # H-C-O-O restraints scaled by sin^2(C-O-O): no flips near linear C-O-O
+        'jobs': 4,                  # processes (one thread each)
+        'gb_fwhm': 0.1,             # Gaussian binning width (quanta) for the H2CO C-O stretch
+        'pimd': {'beads': [32, 64], 'temperature_K': 150.0, 'n_chains': 8, 'equil_steps': 1000, 'steps': 4000,
+                 'every': 20, 'dt_fs': 0.25, 'max_samples': 20000},   # uv_pimd: path-integral positions for the band; beads a number or a list (convergence check)
     },
     'audit': {
         'orca': '',                 # ORCA folder or executable (or --orca, or the ORCA_PATH environment variable)
@@ -572,3 +620,22 @@ jobs = 6                         # ORCA runs in parallel (ORCA from ORCA_PATH, o
 """
 TEMPLATES['active'] += _COMPUTE_ORCA
 TEMPLATES['explore'] += _COMPUTE_ORCA
+
+
+# Step 6 of the UV plan: an active-learning round aimed at the Franck-Condon region and the B-state well, where the
+# UV band is made. Same machinery as "active"; only the window, the state weights and the energy cap differ.
+TEMPLATES['uv_active'] = (TEMPLATES['active']
+    .replace('# One active-learning round: add reference points where a committee of models disagrees, then retrain.',
+             '# UV active-learning round (plan step 6): new points where the committee disagrees on the excited states\n'
+             '# over the Franck-Condon region of the B (pi pi*) state and its well. state_weights are set from\n'
+             '# results/uv_states.json of the energy run by diabml.workflow.uv_parallel (1.0 on the bright state).')
+    .replace('name = "active"', 'name = "uv_active"')
+    .replace('description = "Active-learning round: new NEVPT2 points where the committee disagrees"',
+             'description = "UV active-learning round: excited states over the Franck-Condon region"')
+    .replace('state_weights = [1.0, 1.0, 0.5, 0.5]   # S2 and S3 count half: their NEVPT2 is least smooth near crossings',
+             'state_weights = [0.25, 1.0, 0.5, 0.5]  # bright state 1.0 (rewritten by uv_parallel), S0 a quarter: the well is done')
+    .replace('max_S0_eV = 3.0                # skip candidates whose committee S0 is higher (eV above CH2O + O(1D)): not reached in dynamics',
+             'max_S0_eV = 1.0                # S0 at most 1 eV above CH2O + O(1D) (2-3 eV above the minimum): the v = 0 zone with margin')
+    .replace('[active.bounds]                # defaults: the range of the usable data (r_OO capped at r_max)\nr_OO = [1.2, 3.0]',
+             '[active.bounds]                # the Franck-Condon zone and the B-state well (coordinates not in the data are ignored)\n'
+             'r_OO = [1.22, 2.3]\na_COO = [100.0, 135.0]\nr_CO = [1.20, 1.36]\na_HCO = [112.0, 128.0]'))
