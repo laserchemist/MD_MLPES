@@ -885,11 +885,35 @@ def stage_train(run):
             'states': 'lowest 4 eigenvalues = S0..S3 (singlet A\'); matrix order = ' + ', '.join(
                 ['CH2O+O(1D) a', 'b', 'c', 'CH2O(T1)+O(3P)', 'CH2O(+)+O(-)'])})
 
+    # optional extra weight on points near a chosen geometry (the S0 well / Franck-Condon region), and per-state
+    # weights: [train.region_weight]. Weights multiply each point's squared error (normalised to mean 1).
+    rw = tc.get('region_weight', {})
+    sw_all, st_w = None, None
+    # error near the region centre is always reported (whether or not it is up-weighted)
+    _c = np.array([float(rw.get('center', {}).get(n, np.nan)) for n in ref.coord_names])
+    _w = np.array([float(rw.get('widths', {}).get(n, np.nan)) for n in ref.coord_names])
+    near = ((((ref.coords - _c) / _w) ** 2).sum(1) < 1) if np.all(np.isfinite(_c * _w)) else np.zeros(len(ref), bool)
+
+    def near_rmse(m, te):
+        t = te[near[te]]
+        return Mx.rmse_kcal(m.predict(ref.coords[t]), E[t]).tolist() if len(t) else None
+    if rw.get('enabled', False):
+        cen = np.array([float(rw['center'][n]) for n in ref.coord_names])
+        wid = np.array([float(rw['widths'][n]) for n in ref.coord_names])
+        d2 = (((ref.coords - cen) / wid) ** 2).sum(1)
+        sw_all = 1.0 + float(rw['boost']) * np.exp(-0.5 * d2)
+        st_w = [float(v) for v in rw.get('state_weights', [1.0] * 4)]
+        run.log(f'region weight: x{1 + float(rw["boost"]):.1f} at {dict(zip(ref.coord_names, cen.tolist()))}, widths '
+                f'{dict(zip(ref.coord_names, wid.tolist()))}; {int((d2[U] < 1).sum())} usable points within one width; '
+                f'state weights {st_w}')
+        metrics['region_weight_points_within_1_width'] = int((d2[U] < 1).sum())
+
     def fit(kind, tr, va, seed, penalty=None):
         torch.manual_seed(seed)
         m = make_model(run, ref, kind)
         t0 = time.time()
-        m = train(m, ref.coords[tr], E[tr], ref.coords[va], E[va], lr=lr[kind], penalty=penalty, **kw)
+        extra = {} if sw_all is None else dict(sample_weights=sw_all[tr], val_sample_weights=sw_all[va], weights=st_w)
+        m = train(m, ref.coords[tr], E[tr], ref.coords[va], E[va], lr=lr[kind], penalty=penalty, **kw, **extra)
         return m, time.time() - t0
 
     # ---- random split (interpolation)
@@ -904,6 +928,7 @@ def stage_train(run):
                 m, dt = fit(kind, tr, va, seed)
                 res[kind].append({'seed': seed, 'test_rmse_kcal': Mx.rmse_kcal(m.predict(ref.coords[te]), E[te]).tolist(),
                                   'val_rmse_kcal': Mx.rmse_kcal(m.predict(ref.coords[va]), E[va]).tolist(),
+                                  'test_rmse_near_center_kcal': near_rmse(m, te), 'n_test_near_center': int(near[te].sum()),
                                   'n_train': int(len(tr)), 'seconds': dt})
                 run.log(f'random split seed {seed} {kind}: test RMSE {np.round(res[kind][-1]["test_rmse_kcal"], 2)} '
                         f'kcal/mol ({dt:.0f} s)')
@@ -1028,10 +1053,13 @@ def stage_train(run):
                     te_t, te_m = charge_targets(ref, te, q_ion, rc['min_gap_eV'], rc.get('states', 'all'))
                     iw = ionic_weights(m, ref.coords[te])
                     res[str(wc)].append({'seed': seed, 'test_rmse_kcal': Mx.rmse_kcal(m.predict(ref.coords[te]), E[te]).tolist(),
+                                         'test_rmse_near_center_kcal': near_rmse(m, te),
                                          'coupling_rmse': err, 'n_test_couplings': int(te_cm.sum()),
                                          'ionic_weight_mae': float(np.mean(np.abs(iw[te_m] - te_t[te_m]))) if te_m.any() else None})
                     if seed == tc['seeds'][0]:
                         save(m, f'coupfit_w{wc}', f'coupling fit weight {wc} + charge restraint {cf["charge_weight"]}', tr)
+                    # every seed's model, so a UV run can pick the one with the best held-out couplings
+                    save(m, f'coupfit_w{wc}_seed{seed}', f'coupling fit weight {wc}, seed {seed}', tr)
                 run.log(f'coupling fit weight {wc}: energy RMSE '
                         f'{np.round(np.mean([v["test_rmse_kcal"] for v in res[str(wc)]], 0), 2)} kcal/mol, held-out |tau| RMSE '
                         f'{np.round(np.nanmean([[e if e is not None else np.nan for e in v["coupling_rmse"]] for v in res[str(wc)]], 0), 3)} 1/Å')

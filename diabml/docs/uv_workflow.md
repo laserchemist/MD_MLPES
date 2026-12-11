@@ -231,3 +231,24 @@ line, 155 dots), Beames et al. 2012 (squares, 29 of about 40 markers) and the 1-
 points). All are normalised to the band peak; `diabml.digitize.absolute_scale` puts them on σ(340 nm) =
 1.23×10⁻¹⁷ cm² (Ting). Each CSV header records the calibration and what is uncertain. The journal figure is not stored:
 keep the PDF and rerun. `data/reference/ch2oo_uv_targets.json` holds the VMI targets (β, χ, TKER, D₀, thresholds).
+
+
+## Refitting with weight on the well and Franck-Condon region
+
+`[train.region_weight]` multiplies each point's squared error by 1 + boost·exp(−d²/2), where d is the scaled
+distance from `center` (per-coordinate `widths`). `state_weights` weight S0..S3. Off by default. Example for the
+UV work (S0 bend and S1 C-O force near Franck-Condon):
+
+```toml
+[train.region_weight]
+enabled = true
+boost = 4.0
+center = {r_OO = 1.35, a_COO = 117.7, r_CO = 1.272}
+widths = {r_OO = 0.1, a_COO = 8.0, r_CO = 0.06}
+state_weights = [1.0, 1.0, 0.5, 0.5]
+```
+
+`results/metrics.json` reports `test_rmse_near_center_kcal` for every split and coupling-fit seed (always, also
+without weighting), so weighted and unweighted fits can be compared on the same points. The coupling fit now also
+saves every seed as `models/coupfit_w<weight>_seed<seed>.pt` (the plain `coupfit_w<weight>.pt` is the first seed);
+point `[uv] model` at the seed with the best held-out couplings.

@@ -70,6 +70,10 @@ DEFAULTS = {
         'learning_curve': {'enabled': True, 'n_train': [20, 40, 60, 90], 'test_fraction': 0.2},
         'restraint': {'enabled': False, 'weights': [0.0, 0.1, 1.0, 10.0], 'states': 'all', 'q_ref': 'auto',
                       'min_gap_eV': 0.1},
+        'region_weight': {'enabled': False, 'boost': 4.0,       # loss weight 1 + boost * exp(-d^2/2) near center
+                          'center': {'r_OO': 1.35, 'a_COO': 117.7, 'r_CO': 1.272, 'r_CH': 1.08, 'a_HCO': 118.0},
+                          'widths': {'r_OO': 0.1, 'a_COO': 8.0, 'r_CO': 0.06, 'r_CH': 0.05, 'a_HCO': 5.0},
+                          'state_weights': [1.0, 1.0, 1.0, 1.0]},
         'coupling_fit': {'enabled': False, 'weights': [0.0, 0.1, 1.0], 'charge_weight': 1.0, 'min_gap_eV': 0.1,
                          'cap': 5.0},
     },
