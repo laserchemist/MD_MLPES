@@ -132,8 +132,8 @@ DEFAULTS = {
         'damp_dihedral': True,      # H-C-O-O restraints scaled by sin^2(C-O-O): no flips near linear C-O-O
         'jobs': 4,                  # processes (one thread each)
         'gb_fwhm': 0.1,             # Gaussian binning width (quanta) for the H2CO C-O stretch
-        'pimd': {'beads': 32, 'temperature_K': 150.0, 'n_chains': 8, 'equil_steps': 1000, 'steps': 4000,
-                 'every': 20, 'dt_fs': 0.25, 'max_samples': 20000},   # uv_pimd: path-integral positions for the band
+        'pimd': {'beads': [32, 64], 'temperature_K': 150.0, 'n_chains': 8, 'equil_steps': 1000, 'steps': 4000,
+                 'every': 20, 'dt_fs': 0.25, 'max_samples': 20000},   # uv_pimd: path-integral positions for the band; beads a number or a list (convergence check)
     },
     'audit': {
         'orca': '',                 # ORCA folder or executable (or --orca, or the ORCA_PATH environment variable)

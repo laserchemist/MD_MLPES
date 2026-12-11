@@ -137,8 +137,12 @@ wavepacket (step 9).
 - **Temperature.** `temperatures_K` gives one spectrum per temperature, using coth-weighted Wigner widths. The
   default `[0, 295]` covers the jet-cooled Beames band and the room-temperature Ting band. The first temperature's
   ensemble seeds `uv_fssh`.
-- **`uv_pimd`** samples the positions from path-integral MD on S0 (`[uv_dyn.pimd]`; 8 chains × 32 beads at 150 K,
-  where every surface mode is in v = 0). This is the exact, anharmonic quantum distribution of positions, which is
+- **`uv_pimd`** samples the positions from path-integral MD on S0 (`[uv_dyn.pimd]`; 8 chains at 150 K, where
+  every surface mode is in v = 0). `beads` is a number or a list; the default `[32, 64]` runs both as a
+  convergence check. Each bead number is kept in `results/uv_spectrum_pimd_P<beads>_T<T>.json` and skipped on
+  rerun (`--force` redoes it). `tables/uv_pimd_convergence.csv` lists the coordinate spreads and band shape
+  against beads. On 24_spec, going from 32 to 64 beads changed the FWHM by 3%, and PIMD on the harmonic surface
+  reproduces the Wigner spreads (`examples/uv_checks/harmonic_pimd_check.py`). This is the exact, anharmonic quantum distribution of positions, which is
   all a vertical spectrum needs. `UV5b_spectrum_pimd.png` overlays it on the Wigner bands; the difference is the
   effect of anharmonicity, mostly along the soft O–O stretch. PIMD has no real-time momenta, so the dynamics
   keeps the Wigner starts.

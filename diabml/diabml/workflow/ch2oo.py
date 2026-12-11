@@ -1562,7 +1562,7 @@ def main(argv=None):
                     help='print detail lines to the terminal too (they always go to logs/<stage>.log); '
                          'used by the well9d stages')
     ap.add_argument('--force', action='store_true', help='refs: recompute even if data/refs.npz exists; '
-                    'propose: propose again even if data/proposed.npz exists')
+                    'propose: propose again even if data/proposed.npz exists; uv_pimd: rerun bead numbers already done')
     a = ap.parse_args(argv)
     if a.stage == 'init':
         return stage_init(a.run, a.template, a.refs)
@@ -1628,7 +1628,7 @@ def main(argv=None):
          'tdm_fit': lambda: uv.stage_tdm_fit(run),
          'uv_spectrum': lambda: uv_dyn.stage_uv_spectrum(run),
          'uv_fssh': lambda: uv_dyn.stage_uv_fssh(run, a.jobs),
-         'uv_pimd': lambda: uv_dyn.stage_uv_pimd(run),
+         'uv_pimd': lambda: (setattr(run, 'force', a.force), uv_dyn.stage_uv_pimd(run)),
          'gs_grid': lambda: gs_grid.stage_gs_grid(run, a.jobs, a.orca),
          'method_cut': lambda: method_cut.stage_method_cut(run, a.jobs, a.orca),
          'train': lambda: stage_train(run),

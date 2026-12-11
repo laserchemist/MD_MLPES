@@ -204,57 +204,110 @@ def stage_uv_spectrum(run):
             f'figures/UV5_spectrum.png ({time.time() - t0:.0f} s)')
 
 
+def _pimd_tag(P, T):
+    return f'P{int(P)}_T{float(T):g}'
+
+
 def stage_uv_pimd(run):
     """Spectrum from path-integral (PIMD) bead positions: the anharmonic quantum distribution of S0 positions, as
-    a check on the harmonic Wigner ensemble of uv_spectrum."""
+    a check on the harmonic Wigner ensemble of uv_spectrum.
+
+    [uv_dyn.pimd] beads may be a number or a list (e.g. [32, 64]) for a bead-number convergence check: each value
+    is run once (and kept: rerunning skips finished values unless --force), written to
+    results/uv_spectrum_pimd_P<beads>_T<T>.json, and results/uv_spectrum_pimd.json gathers them with the
+    coordinate spreads and band shape against the number of beads (and against Wigner)."""
     from ..dynamics.photo import band_stats, pimd_positions
     run.threads()
     dc = _dyn(run)
     pc = dc['pimd']
+    beads_list = [int(b) for b in (pc['beads'] if isinstance(pc['beads'], (list, tuple)) else [pc['beads']])]
+    T = float(pc['temperature_K'])
     ps, ref = _photo_surface(run)
     kind, tdm = _tdm_model(run)
     kb = bright_state(run)
-    rng = np.random.default_rng(int(dc['seed']) + 7)
     R0 = ps.minimize()
-    P = pimd_positions(ps, R0, rng, beads=int(pc['beads']), temperature=float(pc['temperature_K']),
-                       n_chains=int(pc['n_chains']), equil_steps=int(pc['equil_steps']), steps=int(pc['steps']),
-                       every=int(pc['every']), dt=float(pc['dt_fs']), max_samples=int(pc['max_samples']), log=run.log)
-    X, dE, mu0, f = vertical_properties(ps, kind, tdm, P)
     Eg = np.arange(float(dc['E_min_eV']), float(dc['E_max_eV']), 0.002)
-    sig, sig_k = _spectrum(dE, f, Eg, float(dc['broadening_eV']))
-    st = band_stats(Eg, sig)
-    shift = EV_NM / EXP['peak_nm'] - st['peak_eV']
     exp = experimental_bands()
-    res = {'pimd': pc, 'n_geometries': int(len(P)), 'band': st, 'shift_to_experiment_eV': float(shift),
-           'coord_mean': dict(zip(ps.names, map(float, X.mean(0)))),
-           'coord_sd': dict(zip(ps.names, map(float, X.std(0)))),
-           'bright_vertical_eV': {'mean': float(dE[:, kb - 1].mean()), 'sd': float(dE[:, kb - 1].std())},
-           'ting2014': _ting_compare(exp, Eg, sig, shift)}
     wig = None
     wpath = run.p('results', 'uv_spectrum.json')
     if wpath.exists():
         w = json.loads(wpath.read_text())
         wig = w.get('by_temperature', {}).get(f'{float(w["temperatures_K"][0]):g}') if 'by_temperature' in w else None
-        if wig:
-            res['wigner'] = {'band': wig['band'], 'coord_sd': wig['coord_sd'], 'bright_vertical_eV':
-                             wig['bright_vertical_eV']}
-    run.log(f'PIMD band: peak {st["peak_eV"]:.3f} eV ({st["peak_nm"]:.0f} nm), FWHM {st["fwhm_eV"]:.2f} eV, '
-            f'sigma_max {st["sigma_peak_cm2"]:.2e} cm^2, f {st["f_integrated"]:.3f}; coordinate sd '
-            + ', '.join(f'{n} {v:.4f}' for n, v in res['coord_sd'].items())
-            + (f'; Wigner: peak {wig["band"]["peak_nm"]:.0f} nm, FWHM {wig["band"]["fwhm_eV"]:.2f} eV' if wig else ''))
-    run.p('results', 'uv_spectrum_pimd.json').write_text(json.dumps(res, indent=1))
-    np.savetxt(run.p('tables', 'uv_spectrum_pimd.csv'), np.c_[Eg, EV_NM / Eg, sig], delimiter=',',
-               header='E_eV,nm,sigma_cm2', comments='')
-    curves = {f'PIMD {float(pc["temperature_K"]):g} K': sig}
+    curves, summary, last = {}, {}, None
+    for nb in beads_list:
+        tag = _pimd_tag(nb, T)
+        jpath, cpath = run.p('results', f'uv_spectrum_pimd_{tag}.json'), run.p('tables', f'uv_spectrum_pimd_{tag}.csv')
+        if jpath.exists() and cpath.exists() and not getattr(run, 'force', False):
+            res = json.loads(jpath.read_text())
+            sig = np.interp(Eg, *np.genfromtxt(cpath, delimiter=',', skip_header=1)[:, [0, 2]].T)
+            run.log(f'PIMD P = {nb}: already done ({jpath.name}); delete it or use --force to rerun')
+        else:
+            rng = np.random.default_rng(int(dc['seed']) + 7 + nb)
+            P = pimd_positions(ps, R0, rng, beads=nb, temperature=T, n_chains=int(pc['n_chains']),
+                               equil_steps=int(pc['equil_steps']), steps=int(pc['steps']), every=int(pc['every']),
+                               dt=float(pc['dt_fs']), max_samples=int(pc['max_samples']), log=run.log)
+            X, dE, mu0, f = vertical_properties(ps, kind, tdm, P)
+            sig, sig_k = _spectrum(dE, f, Eg, float(dc['broadening_eV']))
+            st = band_stats(Eg, sig)
+            shift = EV_NM / EXP['peak_nm'] - st['peak_eV']
+            # block standard errors of the coordinate sd (chains are independent: one block per chain is not
+            # available after subsampling, so 8 contiguous blocks of the sample)
+            blocks = np.array_split(np.arange(len(X)), 8)
+            sd_se = np.array([X[b].std(0) for b in blocks]).std(0, ddof=1) / np.sqrt(len(blocks))
+            res = {'pimd': dict(pc, beads=nb), 'n_geometries': int(len(P)), 'band': st,
+                   'shift_to_experiment_eV': float(shift),
+                   'beta_hbar_omega_max_over_P': float(3100.0 / (0.6950348 * T) / nb),
+                   'coord_mean': dict(zip(ps.names, map(float, X.mean(0)))),
+                   'coord_sd': dict(zip(ps.names, map(float, X.std(0)))),
+                   'coord_sd_se': dict(zip(ps.names, map(float, sd_se))),
+                   'bright_vertical_eV': {'mean': float(dE[:, kb - 1].mean()), 'sd': float(dE[:, kb - 1].std())},
+                   'ting2014': _ting_compare(exp, Eg, sig, shift)}
+            if wig:
+                res['wigner'] = {'band': wig['band'], 'coord_sd': wig['coord_sd'],
+                                 'bright_vertical_eV': wig['bright_vertical_eV']}
+            run.log(f'PIMD P = {nb}, {T:g} K: peak {st["peak_eV"]:.3f} eV ({st["peak_nm"]:.0f} nm), FWHM '
+                    f'{st["fwhm_eV"]:.2f} eV, sigma_max {st["sigma_peak_cm2"]:.2e} cm^2, f {st["f_integrated"]:.3f}; '
+                    'coordinate sd ' + ', '.join(f'{n} {v:.4f}' for n, v in res['coord_sd'].items())
+                    + (f'; Wigner: peak {wig["band"]["peak_nm"]:.0f} nm, FWHM {wig["band"]["fwhm_eV"]:.2f} eV'
+                       if wig else ''))
+            jpath.write_text(json.dumps(res, indent=1))
+            np.savetxt(cpath, np.c_[Eg, EV_NM / Eg, sig], delimiter=',', header='E_eV,nm,sigma_cm2', comments='')
+            last = (X, dE, f)
+        curves[f'PIMD P={nb}, {T:g} K'] = sig
+        summary[str(nb)] = {k: res[k] for k in ('band', 'coord_mean', 'coord_sd', 'bright_vertical_eV')}
+        summary[str(nb)]['coord_sd_se'] = res.get('coord_sd_se')
+    out = {'temperature_K': T, 'beads': beads_list, 'by_beads': summary,
+           'note': 'converged when coordinate sd and band FWHM stop changing with beads; '
+                   'beta*hbar*omega/P << 1 for the highest mode (C-H, ~3100 cm-1) is the usual criterion'}
+    if wig:
+        out['wigner'] = {'band': wig['band'], 'coord_sd': wig['coord_sd'], 'bright_vertical_eV': wig['bright_vertical_eV']}
+    run.p('results', 'uv_spectrum_pimd.json').write_text(json.dumps(out, indent=1))
+    hdr = 'beads,' + ','.join(f'sd_{n}' for n in ps.names) + ',peak_nm,fwhm_eV,sigma_peak_cm2,f'
+    rows = [[int(b)] + [summary[b]['coord_sd'][n] for n in ps.names]
+            + [summary[b]['band'][k] for k in ('peak_nm', 'fwhm_eV', 'sigma_peak_cm2', 'f_integrated')]
+            for b in summary]
+    np.savetxt(run.p('tables', 'uv_pimd_convergence.csv'), np.array(rows, float), delimiter=',', header=hdr,
+               comments='')
+    for b in summary:
+        st = summary[b]
+        run.log(f'  P = {b:>4}: FWHM {st["band"]["fwhm_eV"]:.3f} eV, peak {st["band"]["peak_nm"]:.0f} nm; sd '
+                + ', '.join(f'{n} {st["coord_sd"][n]:.4f}' for n in ps.names))
+    if wig:
+        run.log(f'  Wigner: FWHM {wig["band"]["fwhm_eV"]:.3f} eV, peak {wig["band"]["peak_nm"]:.0f} nm; sd '
+                + ', '.join(f'{n} {wig["coord_sd"][n]:.4f}' for n in ps.names if n in wig['coord_sd']))
     tab = run.p('tables', 'uv_spectrum.csv')
     if tab.exists():
         d = np.genfromtxt(tab, delimiter=',', names=True)
         for nm in d.dtype.names:
             if nm.startswith('sigma_') and nm.endswith('K_cm2') and '_S' not in nm:
                 curves['Wigner ' + nm[6:-4].replace('K', ' K')] = np.interp(Eg, d['E_eV'], d[nm])
-    _figure_spectrum(run, Eg, curves, None, shift, exp, X, dE[:, kb - 1], f[:, kb - 1], ps.names, kb,
-                     out='UV5b_spectrum_pimd.png', title='B–X band: PIMD positions vs Wigner')
-    run.log('wrote results/uv_spectrum_pimd.json, tables/uv_spectrum_pimd.csv, figures/UV5b_spectrum_pimd.png')
+    if last is not None:
+        X, dE, f = last
+        shift = EV_NM / EXP['peak_nm'] - band_stats(Eg, curves[f'PIMD P={beads_list[-1]}, {T:g} K'])['peak_eV']
+        _figure_spectrum(run, Eg, curves, None, shift, exp, X, dE[:, kb - 1], f[:, kb - 1], ps.names, kb,
+                         out='UV5b_spectrum_pimd.png', title='B–X band: PIMD positions vs Wigner')
+    run.log('wrote results/uv_spectrum_pimd.json (+ _P<beads>_T<T>.json per bead number), '
+            'tables/uv_pimd_convergence.csv, figures/UV5b_spectrum_pimd.png')
 
 
 def _figure_spectrum(run, Eg, curves, sig_k, shift, exp, X, dEb, fb, names, kb, out='UV5_spectrum.png',
