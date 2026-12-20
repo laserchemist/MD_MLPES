@@ -19,8 +19,15 @@ if 'RI-MP2' in inp and 'NatOrbs' in inp:  # MP2 natural orbitals (uv_fc_check te
     print('                             ****ORCA TERMINATED NORMALLY****')
     sys.exit(0)
 if 'EOM-CCSD' in inp:                      # EOM-CCSD (uv_fc_check tests): three roots, the second bright
+    print(' Number of Electrons    NEL             ....   24')
     for k, ev in enumerate((3.40, 3.95, 5.10)):
         print(f'IROOT=  {k + 1}:  {ev / 27.211386:.6f} au     {ev:.3f} eV   {ev * 8065.544:.1f} cm**-1')
+        print('  Amplitude    Excitation')
+        print(f'   0.585747    {(10, 11, 11)[k]} ->  {12 + k}')
+        print('Percentage singles character=     87.79')
+    if os.environ.get('MOCK_ORCA_EOM_NOTABLE'):
+        print('                             ****ORCA TERMINATED NORMALLY****')
+        sys.exit(0)
     print('ABSORPTION SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS')
     print('     Transition      Energy     Energy  Wavelength fosc(D2)      D2        DX        DY        DZ')
     for k, (ev, f) in enumerate(((3.40, 0.0), (3.95, 0.11), (5.10, 0.002))):

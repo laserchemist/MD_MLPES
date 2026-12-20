@@ -464,6 +464,10 @@ def test_uv_fc_parsers_on_orca_output():
     assert qd[0][0] == 1 and abs(qd[0][1] - 3.895207) < 1e-6 and abs(qd[0][2] - 0.106040720) < 1e-9
     assert abs(sc[0][1] - 3.872640) < 1e-6 and abs(cas[0][1] - 4.288031) < 1e-6 and len(qd) == 3
     assert UF.bright_gap(r, 'qd', 2)[:3] == (3.895207, 0.10604072, 1)          # the table wins over the index
+    # EOM-CCSD without an absorption table (ORCA 6.1 prints none): the lowest root leaving the HOMO
+    eom = {'roots': [2.355, 3.005, 5.06], 'lead': [(10, 12), (11, 12), (10, 18)], 'homo': 11, 'table': []}
+    g = UF.eom_bright(eom, 2.64)
+    assert g[0] == 3.005 and g[2] == 'lowest root from the HOMO'
     assert len(r['n_occ']) == 6 and abs(sum(r['n_occ']) - 8.0) < 1e-3
 
 

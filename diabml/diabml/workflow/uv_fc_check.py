@@ -102,16 +102,29 @@ def parse_cas(path, nroots):
 
 
 def parse_eom(path):
-    """{'roots': [E_eV], 'table': [(root, E_eV, fosc)]} from an ORCA EOM-CCSD run, or None."""
+    """{'roots': [E_eV], 'lead': [(from, to) of each root's largest single excitation], 'homo', 'table'} from an
+    ORCA EOM-CCSD run, or None."""
     if not path.exists():
         return None
     t = path.read_text(errors='replace')
     if 'TERMINATED NORMALLY' not in t:
         return None
-    roots = [float(v) for v in re.findall(r'IROOT\s*=\s*\d+:\s+-?\d+\.\d+\s+au\s+' + _F + r'\s+eV', t)]
+    blocks = re.split(r'(?=IROOT\s*=\s*\d+:)', t)[1:]
+    roots, lead = [], []
+    for b in blocks:
+        m = re.match(r'IROOT\s*=\s*\d+:\s+-?\d+\.\d+\s+au\s+' + _F + r'\s+eV', b)
+        if not m:
+            continue
+        roots.append(float(m.group(1)))
+        body = b.split('Percentage singles')[0]
+        singles = [(abs(float(a)), int(i), int(j))
+                   for a, i, j in re.findall(r'^\s*(-?\d+\.\d+)\s+(\d+)\s*->\s*(\d+)\s*$', body, re.M)]
+        lead.append(max(singles)[1:] if singles else (-1, -1))
     if not roots:
         return None
-    return {'roots': roots, 'table': absorption_rows(t)}
+    nel = re.findall(r'Number of Electrons\s+NEL\s+\.*\s*(\d+)', t)
+    homo = int(nel[-1]) // 2 - 1 if nel else -1
+    return {'roots': roots, 'lead': lead, 'homo': homo, 'table': absorption_rows(t)}
 
 
 def bright_gap(r, flavour, kb):
@@ -127,10 +140,16 @@ def bright_gap(r, flavour, kb):
 
 
 def eom_bright(r, ref_gap):
-    """(gap, fosc, how) of the bright EOM root: largest fosc, else the root nearest ref_gap."""
+    """(gap, fosc, how) of the bright EOM root: largest fosc if ORCA printed a table; else the lowest root whose
+    leading excitation leaves the HOMO (the pi2 -> pi* B state; the lower n -> pi* root leaves HOMO-1); else the
+    root nearest ref_gap."""
     if r['table']:
         _, E, f = max(r['table'], key=lambda x: x[2])
         return E, f, 'table'
+    if r.get('homo', -1) >= 0:
+        for E, (i, _) in zip(r['roots'], r.get('lead', [])):
+            if i == r['homo']:
+                return E, float('nan'), 'lowest root from the HOMO'
     E = min(r['roots'], key=lambda e: abs(e - ref_gap))
     return E, float('nan'), 'nearest to the control gap'
 
@@ -359,9 +378,11 @@ def stage_uv_fc_check(run, jobs=None, orca=None):
         if k in eom_pts:
             r = parse_eom(wd / f'p{i:03d}_eom.out')
             g = eom_bright(r, row[f'{ck}_qd_gap_eV']) if r else (float('nan'), float('nan'), 'failed')
-            row['eom_gap_eV'], row['eom_f'] = float(g[0]), float(g[1])
+            row['eom_gap_eV'], row['eom_f'], row['eom_how'] = float(g[0]), float(g[1]), g[2]
+            row['eom_roots_eV'] = ' '.join(f'{e:.3f}' for e in (r['roots'] if r else []))
         else:
             row['eom_gap_eV'] = row['eom_f'] = float('nan')
+            row['eom_how'] = row['eom_roots_eV'] = ''
         rows.append(row)
 
     Xp = X[pts]
