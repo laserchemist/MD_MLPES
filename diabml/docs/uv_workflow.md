@@ -201,6 +201,32 @@ Caveats:
 Cost: about 6 ms per step for the 5×5 matrix and its Jacobian. With `t_max_fs` = 300 and `dt_fs` = 0.2 that is at
 most about 10 s per trajectory per process, and CH₂OO usually dissociates within 100 fs.
 
+### `uv_fc_check`: is the band position a reference-level error?
+
+The band from `uv_spectrum` has the right width and strength but peaks ~0.26 eV blue of experiment, while the model's
+bright gap at FC matches its own SA-CASSCF(8,6)/cc-pVDZ + SC-NEVPT2 data. This stage recomputes the bright-state gap
+at higher levels in ORCA, at FC geometries taken from `data/uv_ensemble.npz`:
+
+```bash
+python -m diabml.workflow.ch2oo uv_fc_check runs/28_uv_fcw --orca /path/to/orca_folder --jobs 6
+```
+
+* Points: `[uv_fc_check] n_points` (20): the sample nearest the S0 minimum, then farthest-point sampling in the model
+  coordinates. Geometries are built from the model coordinates (planar, Cs), as the data were.
+* Levels: every `active_spaces` x `bases` (default (8,6), (12,10) x cc-pVDZ, aug-cc-pVTZ), each SA4-CASSCF +
+  SC-NEVPT2 + QD-NEVPT2. The data's own level is always run as the control, in ORCA, so
+  `gap(level) - gap(control)` is the pure level effect. EOM-CCSD/aug-cc-pVTZ at the first `eom_points` (3).
+* Bright state: largest oscillator strength in ORCA's absorption table for each flavour (else the model's index).
+* Outputs: `results/uv_fc_check.json` (per-level mean/sd of level - model and level - control, the residual sd
+  after a linear fit in the coordinates, and the band peak shifted by the mean correction), `tables/uv_fc_check.csv`,
+  `figures/UVC1_fc_check.png`. Inputs and outputs stay in `data/uv_fc_check/`; reruns reuse finished outputs.
+* Reading: sd and residual sd below ~0.05 eV -> a constant (or linear) shift of the bright state is enough; larger ->
+  recompute the excited-state data at the better level and refit.
+* Check the first point's log line: it prints the natural-orbital occupations. For (12,10), ORCA chooses the starting
+  orbitals around the RHF HOMO-LUMO gap; occupations above 1.98 or below 0.02 mean the space did not take the
+  intended valence orbitals.
+* Cost: aug-cc-pVTZ NEVPT2 and EOM-CCSD dominate. `keywords` adds options to the CASSCF `!` line (e.g. RI).
+
 ## Checks done
 
 - SA4-CASSCF(8,6)/6-31G* at the reference geometry (r(O–O) 1.35 Å, ∠COO 117.7°) reproduces the shipped energies to

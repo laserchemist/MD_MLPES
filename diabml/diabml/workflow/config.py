@@ -313,6 +313,22 @@ DEFAULTS = {
         'check_jobs': 0,            # ORCA runs in parallel (0: [well9d] jobs)
         'broaden_cm': 0.0,
     },
+    'uv_fc_check': {                # bright-state gap at FC at higher levels than the data (diabml/workflow/uv_fc_check.py)
+        'n_points': 20,             # geometries from data/uv_ensemble.npz: nearest the S0 minimum, then farthest-point
+        'inside_only': True,        # only samples inside the data's coordinate box
+        'active_spaces': [[8, 6], [12, 10]],   # x bases; the data's own level is added as the control
+        'bases': ['cc-pVDZ', 'aug-cc-pVTZ'],
+        'nroots': 4,                # SA roots (A')
+        'keywords': '',             # appended to the CASSCF '!' line, e.g. RI: 'RIJCOSX def2/J aug-cc-pVTZ/C'
+        'eom': True,                # EOM-CCSD check (RHF, no symmetry) at the first eom_points points
+        'eom_basis': 'aug-cc-pVTZ',
+        'eom_points': 3,
+        'eom_nroots': 6,
+        'eom_keywords': '',
+        'jobs': 0,                  # 0: [compute] jobs
+        'maxcore': 3000,            # MB per ORCA process
+        'timeout_s': 14400,
+    },
     'method_cut': {                 # CCSD(T) and FIC-NEVPT2 along r(O-O) cuts of a gs_grid (diabml/workflow/method_cut.py)
         'a_COO': 117.7,             # nearest grid value is used
         'r_CO': [1.244, 1.269, 1.294],

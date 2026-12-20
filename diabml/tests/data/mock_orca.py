@@ -14,6 +14,19 @@ if e is None and os.environ.get('MOCK_ORCA_GEOM'):
     base = -100.0 + 0.01 * sum(v * v for v in xyz)
     e = [base + 0.1 * k for k in range(4)]
 inp = open(sys.argv[1]).read()
+if 'EOM-CCSD' in inp:                      # EOM-CCSD (uv_fc_check tests): three roots, the second bright
+    for k, ev in enumerate((3.40, 3.95, 5.10)):
+        print(f'IROOT=  {k + 1}:  {ev / 27.211386:.6f} au     {ev:.3f} eV   {ev * 8065.544:.1f} cm**-1')
+    print('ABSORPTION SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS')
+    print('     Transition      Energy     Energy  Wavelength fosc(D2)      D2        DX        DY        DZ')
+    for k, (ev, f) in enumerate(((3.40, 0.0), (3.95, 0.11), (5.10, 0.002))):
+        print(f"  0-1A  ->  {k + 1}-1A   {ev:.6f}   {ev * 8065.544:.1f}   {1239.84 / ev:.1f}   {f:.9f}   0.1 0.1 0.1 0.0")
+    print('                             ****ORCA TERMINATED NORMALLY****')
+    sys.exit(0)
+if e is not None and e != 'fail' and os.environ.get('MOCK_ORCA_UV'):
+    # uv_fc_check tests: a larger basis / active space lowers the excited roots by a fixed amount
+    d = 0.005 * ('aug-cc-pVTZ' in inp) + 0.002 * ('norb   10' in inp)
+    e = [x - d * (k > 0) for k, x in enumerate(e)]
 if 'CCSD(T)' in inp:                       # coupled cluster: the lines method_cut reads
     txt = inp.split('* xyz 0 1')[1].split('*')[0].split()
     xyz = [float(v) for i, v in enumerate(txt) if i % 4]
@@ -70,4 +83,16 @@ print('QD-NEVPT2 Results')
 print('QD-NEVPT2 TOTAL ENERGIES')
 for k, x in enumerate(e):
     print(f"   {k}:    {k}    1   A'  {x - 0.43 - 0.0001 * (k == 0):.6f}    EDIAG[{k}] 0.0")
+if os.environ.get('MOCK_ORCA_UV'):
+    q = [x - 0.43 - 0.0001 * (k == 0) for k, x in enumerate(e)]
+    for head, en in (('CASSCF (NEVPT2 diagonal energies)', [x - 0.43 for x in e]), ('QD-NEVPT2', q)):
+        print(head + ' UV, CD spectra and dipole moments')
+        print('ABSORPTION SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS')
+        print('     Transition      Energy     Energy  Wavelength fosc(D2)      D2        DX        DY        DZ')
+        for k in range(1, len(en)):
+            ev = (en[k] - en[0]) * 27.211386
+            f = (0.002, 0.1, 0.001)[k - 1] if k <= 3 else 0.0      # root 2 bright: not the model's index
+            print(f"  0-1A' ->  {k}-1A'   {ev:.6f}   {ev * 8065.544:.1f}   {1239.84 / ev:.1f}   {f:.9f}   0.1 0.1 0.1 0.0")
+        print('CD SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS')
+    print('   N(occ)=  1.95000 1.90000 1.60000 0.40000 0.10000 0.05000')
 print('                             ****ORCA TERMINATED NORMALLY****')

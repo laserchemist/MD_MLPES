@@ -452,3 +452,70 @@ def test_freeze_switch_and_shell(tmp_path, monkeypatch):
     # the switch: frozen surface for the levels, unchanged by the grid
     w1, _ = load_frozen(run, 'frozen:benchmark')
     assert np.allclose(w1.coef.numpy(), load_frozen(W.Run(d), 'frozen:benchmark')[0].coef.numpy())
+
+
+def test_uv_fc_parsers_on_orca_output():
+    """Absorption tables and NO occupations from a real ORCA 6.1 SA4-CASSCF(8,6) + QD-NEVPT2 output."""
+    from diabml.workflow import uv_fc_check as UF
+    p = DATA / 'orca_ch2oo_eq_qdnevpt2.out'
+    r = UF.parse_cas(p, 4)
+    assert r is not None
+    qd, sc, cas = r['tables']['qd'], r['tables']['sc'], r['tables']['casscf']
+    assert qd[0][0] == 1 and abs(qd[0][1] - 3.895207) < 1e-6 and abs(qd[0][2] - 0.106040720) < 1e-9
+    assert abs(sc[0][1] - 3.872640) < 1e-6 and abs(cas[0][1] - 4.288031) < 1e-6 and len(qd) == 3
+    assert UF.bright_gap(r, 'qd', 2)[:3] == (3.895207, 0.10604072, 1)          # the table wins over the index
+    assert len(r['n_occ']) == 6 and abs(sum(r['n_occ']) - 8.0) < 1e-3
+
+
+def test_uv_fc_check_with_mock_orca(tmp_path, monkeypatch):
+    """uv_fc_check: points from the UV ensemble, control + larger levels, EOM, shifts vs the model and the control."""
+    from diabml.workflow import uv_fc_check as UF
+    ref = RefSet.load(W.C.PACKAGE_ROOT / 'data' / 'ch2oo_casscf.npz')
+    z = float(ref.meta['zero_hartree'])
+    ref.meta = dict(ref.meta, spec={'ncas': 6, 'nelecas': 8, 'nroots': 4, 'basis': 'cc-pVDZ', 'symmetry': 'Cs',
+                                    'wfnsym': "A'", 'spin_ss': 0.0, 'max_cycle': 100},
+                    zero_hartree={'casscf': z, 'nevpt2': z - 0.43}, energy_level='nevpt2')
+    run_dir = tmp_path / 'uvc'
+    W.stage_init(run_dir, 'quick')
+    ref.save(run_dir / 'data' / 'refs.npz')
+    names = list(ref.coord_names)
+    rng = np.random.default_rng(0)
+    n = 200
+    x0 = {'r_OO': 1.35, 'a_COO': 118.0, 'r_CO': 1.27}
+    X = np.array([[x0[nm] for nm in names]] * n) + rng.normal(0, 1, (n, len(names))) * \
+        np.array([{'r_OO': 0.03, 'a_COO': 3.0, 'r_CO': 0.02}[nm] for nm in names])
+    gap = 0.1 * 2 * UF.HARTREE_EV                                   # the mock's bright root 2 is 0.2 Eh above S0
+    dE = np.c_[np.full(n, 3.9), gap - 0.1 + 0.01 * rng.normal(size=n), np.full(n, 7.0)]
+    np.savez_compressed(run_dir / 'data' / 'uv_ensemble.npz', coords=X, dE=dE, names=np.array(names),
+                        bright_state=2, inside=np.ones(n, bool), shift_eV=0.0)
+    (run_dir / 'results' / 'uv_spectrum.json').write_text(json.dumps(
+        {'band': {'peak_eV': 3.96, 'peak_nm': 313.0}, 'minimum': x0, 'experiment': {'peak_nm': 335.0}}))
+    with open(run_dir / 'config.toml', 'a') as fh:
+        fh.write('\n[uv_fc_check]\nn_points = 6\neom_points = 2\n')
+    monkeypatch.setenv('MOCK_ORCA_GEOM', '1')
+    monkeypatch.setenv('MOCK_ORCA_UV', '1')
+    monkeypatch.setenv('MOCK_ORCA_TABLE', str(tmp_path / 'empty.json'))
+    (tmp_path / 'empty.json').write_text('{}')
+    W.main(['uv_fc_check', str(run_dir), '--orca', str(DATA / 'mock_orca.py'), '--jobs', '3'])
+    out = json.loads((run_dir / 'results' / 'uv_fc_check.json').read_text())
+    assert out['points'] == 6 and out['control'] == 'cas86_ccpvdz' and len(out['levels']) == 4
+    lv = out['summary']['levels']
+    eV = UF.HARTREE_EV
+    assert abs(lv['cas86_ccpvdz']['qd']['gap']['mean'] - gap - 0.0001 * eV) < 1e-4   # mock QD S0 0.1 mEh lower
+    assert abs(lv['cas86_augccpvtz']['qd']['minus_control']['mean'] + 0.005 * eV) < 1e-3
+    assert abs(lv['cas1210_ccpvdz']['sc']['minus_control']['mean'] + 0.002 * eV) < 1e-3
+    assert abs(lv['cas1210_augccpvtz']['qd']['minus_control']['mean'] + 0.007 * eV) < 1e-3
+    assert lv['cas86_ccpvdz']['qd']['minus_control']['sd'] < 1e-6
+    assert abs(lv['cas86_ccpvdz']['qd']['minus_model']['mean'] - 0.1) < 0.02
+    assert out['summary']['eom']['gap']['n'] == 2 and abs(out['summary']['eom']['gap']['mean'] - 3.95) < 1e-6
+    c = out['corrected_band']['cas86_ccpvdz_qd']
+    assert abs(c['peak_eV'] - 3.96 - lv['cas86_ccpvdz']['qd']['minus_model']['mean']) < 1e-9
+    r0 = out['rows'][0]
+    assert r0['cas86_ccpvdz_qd_root'] == 2 and abs(r0['cas86_ccpvdz_qd_f'] - 0.1) < 1e-9
+    d = run_dir / 'data' / 'uv_fc_check'
+    big = (d / 'p000_cas1210_augccpvtz.inp').read_text()
+    assert 'aug-cc-pVTZ' in big and 'nel    12' in big and 'norb   10' in big and 'QDType' in big and 'UseSym' in big
+    eom = (d / 'p000_eom.inp').read_text()
+    assert 'EOM-CCSD aug-cc-pVTZ' in eom and 'nroots 6' in eom and not (d / 'p002_eom.inp').exists()
+    assert (run_dir / 'figures' / 'UVC1_fc_check.png').exists()
+    assert len((run_dir / 'tables' / 'uv_fc_check.csv').read_text().splitlines()) == 7
