@@ -503,8 +503,8 @@ def test_uv_fc_check_with_mock_orca(tmp_path, monkeypatch):
     eV = UF.HARTREE_EV
     assert abs(lv['cas86_ccpvdz']['qd']['gap']['mean'] - gap - 0.0001 * eV) < 1e-4   # mock QD S0 0.1 mEh lower
     assert abs(lv['cas86_augccpvtz']['qd']['minus_control']['mean'] + 0.005 * eV) < 1e-3
-    assert abs(lv['cas1210_ccpvdz']['sc']['minus_control']['mean'] + 0.002 * eV) < 1e-3
-    assert abs(lv['cas1210_augccpvtz']['qd']['minus_control']['mean'] + 0.007 * eV) < 1e-3
+    assert abs(lv['cas1210_ccpvdz_mp2no']['sc']['minus_control']['mean'] + 0.002 * eV) < 1e-3
+    assert abs(lv['cas1210_augccpvtz_mp2no']['qd']['minus_control']['mean'] + 0.007 * eV) < 1e-3
     assert lv['cas86_ccpvdz']['qd']['minus_control']['sd'] < 1e-6
     assert abs(lv['cas86_ccpvdz']['qd']['minus_model']['mean'] - 0.1) < 0.02
     assert out['summary']['eom']['gap']['n'] == 2 and abs(out['summary']['eom']['gap']['mean'] - 3.95) < 1e-6
@@ -513,7 +513,10 @@ def test_uv_fc_check_with_mock_orca(tmp_path, monkeypatch):
     r0 = out['rows'][0]
     assert r0['cas86_ccpvdz_qd_root'] == 2 and abs(r0['cas86_ccpvdz_qd_f'] - 0.1) < 1e-9
     d = run_dir / 'data' / 'uv_fc_check'
-    big = (d / 'p000_cas1210_augccpvtz.inp').read_text()
+    big = (d / 'p000_cas1210_augccpvtz_mp2no.inp').read_text()
+    assert 'MORead' in big and 'p000_mp2_augccpvtz.mp2nat' in big
+    assert 'RI-MP2 aug-cc-pVTZ aug-cc-pVTZ/C' in (d / 'p000_mp2_augccpvtz.inp').read_text()
+    assert 'MORead' not in (d / 'p000_cas86_augccpvtz.inp').read_text()
     assert 'aug-cc-pVTZ' in big and 'nel    12' in big and 'norb   10' in big and 'QDType' in big and 'UseSym' in big
     eom = (d / 'p000_eom.inp').read_text()
     assert 'EOM-CCSD aug-cc-pVTZ' in eom and 'nroots 6' in eom and not (d / 'p002_eom.inp').exists()

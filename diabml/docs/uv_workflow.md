@@ -222,9 +222,11 @@ python -m diabml.workflow.ch2oo uv_fc_check runs/28_uv_fcw --orca /path/to/orca_
   `figures/UVC1_fc_check.png`. Inputs and outputs stay in `data/uv_fc_check/`; reruns reuse finished outputs.
 * Reading: sd and residual sd below ~0.05 eV -> a constant (or linear) shift of the bright state is enough; larger ->
   recompute the excited-state data at the better level and refit.
-* Check the first point's log line: it prints the natural-orbital occupations. For (12,10), ORCA chooses the starting
-  orbitals around the RHF HOMO-LUMO gap; occupations above 1.98 or below 0.02 mean the space did not take the
-  intended valence orbitals.
+* Larger spaces start from RI-MP2 natural orbitals (`guess = "mp2no"`, one RI-MP2 per point and basis, files
+  `p###_mp2_<basis>.*`). ORCA's default start (canonical RHF orbitals around the HOMO-LUMO gap) gave a (12,10) with
+  three nearly inactive orbitals (occupations 0.02, 1.99, 1.99) on run 28. Check the first point's log line: it
+  prints the natural-orbital occupations; above 1.98 or below 0.02 means the space still missed the intended orbitals.
+  Levels from MP2 orbitals carry `_mp2no` in their names, so earlier default-start outputs are not reused for them.
 * Cost: aug-cc-pVTZ NEVPT2 and EOM-CCSD dominate. `keywords` adds options to the CASSCF `!` line (e.g. RI).
 
 ## Checks done

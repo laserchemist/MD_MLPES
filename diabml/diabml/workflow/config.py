@@ -319,6 +319,7 @@ DEFAULTS = {
         'active_spaces': [[8, 6], [12, 10]],   # x bases; the data's own level is added as the control
         'bases': ['cc-pVDZ', 'aug-cc-pVTZ'],
         'nroots': 4,                # SA roots (A')
+        'guess': 'mp2no',           # start of spaces larger than the control: 'mp2no' (RI-MP2 natural orbitals) or '' (ORCA default)
         'keywords': '',             # appended to the CASSCF '!' line, e.g. RI: 'RIJCOSX def2/J aug-cc-pVTZ/C'
         'eom': True,                # EOM-CCSD check (RHF, no symmetry) at the first eom_points points
         'eom_basis': 'aug-cc-pVTZ',

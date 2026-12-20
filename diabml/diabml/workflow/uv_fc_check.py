@@ -136,9 +136,9 @@ def eom_bright(r, ref_gap):
 
 
 # ------------------------------------------------------------------------------------------------ inputs
-def cas_input(atoms, spec, nel, norb, basis, nroots, maxcore, keywords=''):
+def cas_input(atoms, spec, nel, norb, basis, nroots, maxcore, keywords='', moread=None):
     s = dict(spec, nelecas=int(nel), ncas=int(norb), basis=basis, nroots=int(nroots))
-    t = AU.orca_input(atoms, s, moread=None, qd=True, maxcore=maxcore)
+    t = AU.orca_input(atoms, s, moread=moread, qd=True, maxcore=maxcore)
     t = t.replace('written by diabml audit', 'written by diabml uv_fc_check')
     if keywords:
         t = re.sub(r'^(! .*)$', lambda m: m.group(1) + ' ' + keywords.strip(), t, count=1, flags=re.M)
@@ -153,8 +153,30 @@ def eom_input(atoms, basis, nroots, maxcore, keywords=''):
     return '\n'.join(lines + ['*', ''])
 
 
-def level_name(nel, norb, basis):
-    return f'cas{int(nel)}{int(norb)}_{basis.lower().replace("-", "").replace("*", "s")}'
+def _btag(basis):
+    return basis.lower().replace("-", "").replace("*", "s")
+
+
+def level_name(nel, norb, basis, guess=''):
+    return f'cas{int(nel)}{int(norb)}_{_btag(basis)}' + (f'_{guess}' if guess else '')
+
+
+def mp2_input(atoms, basis, maxcore, keywords=''):
+    """RI-MP2 natural orbitals (written to <name>.mp2nat): the start for a larger active space. Ordered by
+    occupation, so ORCA's default active window around the HOMO-LUMO gap takes the most strongly correlated ones."""
+    lines = ['# written by diabml uv_fc_check: RI-MP2 natural orbitals as the CASSCF start',
+             f'! RI-MP2 {basis} {basis}/C TightSCF UseSym' + (' ' + keywords.strip() if keywords else ''),
+             f'%maxcore {int(maxcore)}', '%mp2', '  NatOrbs true', 'end', '', '* xyz 0 1']
+    lines += [f'{a:2s} {p[0]:15.9f} {p[1]:15.9f} {p[2]:15.9f}' for a, p in atoms]
+    return '\n'.join(lines + ['*', ''])
+
+
+def parse_mp2nat(path):
+    """The .mp2nat file of a finished RI-MP2 run (path to its .out), or None."""
+    if not path.exists() or 'TERMINATED NORMALLY' not in path.read_text(errors='replace'):
+        return None
+    nat = path.with_suffix('.mp2nat')
+    return str(nat.resolve()) if nat.exists() else None
 
 
 # ------------------------------------------------------------------------------------------------ points
@@ -229,11 +251,15 @@ def stage_uv_fc_check(run, jobs=None, orca=None):
 
     # levels: the control (the data's own level) first, then the requested ones
     ctrl = (int(spec['nelecas']), int(spec['ncas']), str(spec['basis']))
-    levels = [ctrl]
+    # a space larger than the control starts from MP2 natural orbitals ([uv_fc_check] guess = "mp2no"); ORCA's
+    # default start (canonical RHF orbitals around the HOMO-LUMO gap) took near-inactive orbitals for (12,10)
+    guess = str(fc.get('guess') or '')
+    levels = [ctrl + ('',)]
     for ne, no in fc['active_spaces']:
         for b in fc['bases']:
-            if (int(ne), int(no), b.lower()) not in [(a, c, d.lower()) for a, c, d in levels]:
-                levels.append((int(ne), int(no), str(b)))
+            g = guess if (guess and int(no) > ctrl[1]) else ''
+            if (int(ne), int(no), b.lower(), g) not in [(a, c, d.lower(), e) for a, c, d, e in levels]:
+                levels.append((int(ne), int(no), str(b), g))
     nroots = int(fc['nroots'])
     exe = AU._orca_exe(run, orca or cc.get('orca') or run.cfg['audit'].get('orca') or None)
     wd = run.p('data', 'uv_fc_check')
@@ -241,18 +267,39 @@ def stage_uv_fc_check(run, jobs=None, orca=None):
     maxcore, kwds = int(fc['maxcore']), str(fc.get('keywords') or '')
     eom_pts = pts[:int(fc['eom_points'])] if fc.get('eom') else []
     run.log(f'{len(pts)} points from data/uv_ensemble.npz (model bright state S{kb}); levels '
-            + ', '.join(f'({a},{c})/{d}' for a, c, d in levels) + f' [control: ({ctrl[0]},{ctrl[1]})/{ctrl[2]}]'
+            + ', '.join(f'({a},{c})/{d}' + (f' from {e}' if e else '') for a, c, d, e in levels) + f' [control: ({ctrl[0]},{ctrl[1]})/{ctrl[2]}]'
             + (f'; EOM-CCSD/{fc["eom_basis"]} at {len(eom_pts)} points' if eom_pts else '')
             + f'; ORCA {exe}, {jobs} parallel')
+
+    timeout = float(fc['timeout_s'])
+    # MP2 natural orbitals first (one RI-MP2 per point and basis), when a level starts from them
+    nat = {}
+    mp2 = sorted({(i, b) for i in range(len(pts)) for _, _, b, g in levels if g == 'mp2no'})
+    if mp2:
+        for i, b in mp2:
+            nm = f'p{i:03d}_mp2_{_btag(b)}'
+            if not (wd / f'{nm}.inp').exists():
+                (wd / f'{nm}.inp').write_text(mp2_input(atoms_of(X[pts[i]]), b, maxcore, kwds))
+        run.log(f'  RI-MP2 natural orbitals: {len(mp2)} runs')
+        with cf.ThreadPoolExecutor(max_workers=jobs) as ex:
+            list(ex.map(lambda ib: _run(exe, wd, f'p{ib[0]:03d}_mp2_{_btag(ib[1])}', timeout, parse_mp2nat), mp2))
+        for i, b in mp2:
+            nat[i, b.lower()] = parse_mp2nat(wd / f'p{i:03d}_mp2_{_btag(b)}.out')
+        bad = [f'p{i:03d}_mp2_{_btag(b)}' for i, b in mp2 if nat[i, b.lower()] is None]
+        if bad:
+            raise SystemExit(f'RI-MP2 natural orbitals missing for {len(bad)} runs (first: {wd / bad[0]}.out): ORCA '
+                             'failed or wrote no .mp2nat file')
 
     tasks = []                                                   # (point, level key, input name)
     for i, k in enumerate(pts):
         atoms = atoms_of(X[k])
-        for ne, no, b in levels:
-            nm = f'p{i:03d}_{level_name(ne, no, b)}'
+        for ne, no, b, g in levels:
+            lk = level_name(ne, no, b, g)
+            nm = f'p{i:03d}_{lk}'
             if not (wd / f'{nm}.inp').exists():
-                (wd / f'{nm}.inp').write_text(cas_input(atoms, spec, ne, no, b, nroots, maxcore, kwds))
-            tasks.append((i, level_name(ne, no, b), nm))
+                mo = nat.get((i, b.lower())) if g == 'mp2no' else None
+                (wd / f'{nm}.inp').write_text(cas_input(atoms, spec, ne, no, b, nroots, maxcore, kwds, moread=mo))
+            tasks.append((i, lk, nm))
         if k in eom_pts:
             nm = f'p{i:03d}_eom'
             if not (wd / f'{nm}.inp').exists():
@@ -261,7 +308,6 @@ def stage_uv_fc_check(run, jobs=None, orca=None):
             tasks.append((i, 'eom', nm))
     cas_check = lambda p: parse_cas(p, nroots)
     check = lambda t: parse_eom if t[1] == 'eom' else cas_check
-    timeout = float(fc['timeout_s'])
     t0 = time.time()
     # the first point at every level first: stop early if ORCA rejects an input or the output is not understood
     first = [t for t in tasks if t[0] == 0]
@@ -347,6 +393,7 @@ def stage_uv_fc_check(run, jobs=None, orca=None):
             m = summary['eom']['minus_model']['mean']
             corrected['eom'] = {'shift_eV': m, 'peak_eV': peak + m, 'peak_nm': EV_NM / (peak + m)}
     out = {'points': len(pts), 'bright_state_model': kb, 'coords': names, 'levels': [list(lv) for lv in levels],
+           'level_keys': lkeys,
            'control': ck, 'nroots': nroots, 'eom_basis': fc['eom_basis'] if eom_pts else None,
            'model_band': {'peak_eV': peak, 'peak_nm': band.get('peak_nm')},
            'experiment_peak_nm': spec_json.get('experiment', {}).get('peak_nm', 335.0),
