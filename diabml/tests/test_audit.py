@@ -583,7 +583,9 @@ def test_uv_band9_with_mock_orca(tmp_path, monkeypatch):
     gap = 0.2 * UF_HARTREE_EV()                            # the mock's bright root is 0.2 Eh up
     assert abs(out['sets']['control']['bright_gap_eV']['mean'] - gap) < 0.05
     assert out['full_minus_control']['paired_bright_gap_eV']['n'] == 4
-    assert 'control_minus_model_peak_eV' in out
+    assert 'control_minus_model_peak_eV' in out and out['sets']['full']['band']['peak_bootstrap_sd_eV'] >= 0
+    be = out['best_estimate']
+    assert abs(be['peak_eV'] - 5.0 - out['full_minus_control']['paired_bright_gap_eV']['mean']) < 1e-9
     inp = (run_dir / 'data' / 'uv_band9' / 'f0000.inp').read_text()
     assert 'UseSym' not in inp and 'irrep' not in inp and 'nroots 4' in inp and 'QDType' in inp
     assert (run_dir / 'figures' / 'UVB9_band9.png').exists()

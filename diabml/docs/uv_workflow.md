@@ -256,12 +256,18 @@ python -m diabml.workflow.ch2oo uv_band9 runs/28_uv_fcw --orca /path/to/orca_fol
   together), default cc-pVDZ. Band = sum over roots of Gaussians (`broadening_eV` 0.08) weighted by ORCA's QD-NEVPT2
   oscillator strengths.
 * Outputs: `results/uv_band9.json` (per set: band peak, FWHM, f, mean bright gap; `full_minus_control`; control
-  minus the model's `uv_spectrum` band; with `uv_fc_check.json` present, the full band shifted by its basis-set and
-  MRCI+Q corrections), `tables/uv_band9.csv`, `figures/UVB9_band9.png`. Inputs/outputs in `data/uv_band9/`, reused.
+  minus the model's `uv_spectrum` band; each band maximum with its bootstrap sd; `best_estimate` = the model's smooth
+  band peak moved by mean gap differences: paired full − control and, from `uv_fc_check.json`, MRCI+Q − model),
+  `tables/uv_band9.csv`, `figures/UVB9_band9.png`. Inputs/outputs in `data/uv_band9/`, reused.
+* Run 28 (2026-12-21, 556 + 293 geometries, 3 h at 12 jobs): paired full − control −0.019 ± 0.012 eV (the six modes
+  widen the band, sd 0.39 → 0.45 eV, but hardly move it); best estimate 3.79 eV (327 nm) against 335 nm. The band
+  maxima (317 and 292 nm) are within the bootstrap noise of a two-humped band and should not be quoted.
 
 `[uv_dyn] zpe_scale` (default 1) scales the energy in every sampled mode of the `uv_spectrum` ensemble, which seeds
 `uv_fssh`: a reduced-zero-point start to test zero-point leakage into the recoil energy. Run it in a copy of the run
-folder (move `data/fssh.jsonl` aside).
+folder (move `data/fssh.jsonl` aside). Run 28 with `zpe_scale = 0.5`: TKER 6,950 / 6,610 / 6,150 cm⁻¹ at
+355 / 389 / 417 nm against 7,100 / 6,740 / 6,700 with the full zero point (experiment 3,800 at 389, 3,400 at 417):
+removing ~1,600 cm⁻¹ of start energy takes off only 130–550 cm⁻¹, so zero-point leakage is not the cause.
 
 ## Checks done
 

@@ -25,8 +25,10 @@ the bright state of a geometry is its root with the largest f.
 
 Reading: full - control (band peak and mean bright gap) is the effect of the six modes the model leaves out. The
 control's band against the model's (results/uv_spectrum.json) is the model's own error at that level (its S0 well
-and its fit). With results/uv_fc_check.json in the run, the json also gives the full band shifted by the basis-set
-(cc-pVTZ minus cc-pVDZ) and MRCI+Q minus QD-NEVPT2 corrections measured there.
+and its fit). The band maxima of a few hundred samples are lumpy (each set's
+bootstrap sd is logged and stored); the best estimate of the band position (best_estimate) is therefore the model's
+smooth band moved by mean gap differences: the paired full - control here, and level - model from
+results/uv_fc_check.json (MRCI+Q if present) when it exists.
 """
 from __future__ import annotations
 
@@ -85,12 +87,24 @@ def internal(P):
     return ch2oo_internal9(P)
 
 
-def spectrum(rows, Eg, delta):
-    """sigma(E) (cm^2) from [(root, E_eV, f)] per geometry: Gaussians of sd delta weighted by f, averaged."""
+def per_sample_spectra(rows, Eg, delta):
+    """(n, len(Eg)) cross section (cm^2) of each geometry from its [(root, E_eV, f)]: Gaussians of sd delta weighted
+    by f. The band is their mean."""
     from ..dynamics.photo import ensemble_spectrum
-    E = np.array([[e for _, e, _ in r] for r in rows])
-    f = np.array([[x for _, _, x in r] for r in rows])
-    return sum(ensemble_spectrum(E[:, j], f[:, j], Eg, delta) for j in range(E.shape[1]))
+    return np.array([sum(ensemble_spectrum(np.array([e]), np.array([x]), Eg, delta) for _, e, x in r) for r in rows])
+
+
+def spectrum(rows, Eg, delta):
+    return per_sample_spectra(rows, Eg, delta).mean(0)
+
+
+def bootstrap_peak(S, Eg, n_boot=200, seed=0):
+    """Standard deviation (eV) of the band maximum over bootstrap resamples of the geometries: with a few hundred
+    samples the band is lumpy and its maximum can jump between humps, so this says how far to trust it."""
+    rng = np.random.default_rng(seed)
+    n = len(S)
+    pk = [Eg[int(np.argmax(np.bincount(rng.integers(0, n, n), minlength=n) @ S))] for _ in range(n_boot)]
+    return float(np.std(pk))
 
 
 def _well_path(run, p):
@@ -200,8 +214,10 @@ def stage_uv_band9(run, jobs=None, orca=None):
         if not rows:
             run.log(f'{name}: no usable runs')
             continue
-        sig = spectrum(rows, Eg, delta)
+        S = per_sample_spectra(rows, Eg, delta)
+        sig = S.mean(0)
         st = band_stats(Eg, sig)
+        st['peak_bootstrap_sd_eV'] = bootstrap_peak(S, Eg)
         g = np.array(gaps)
         out['sets'][name] = {'n': len(rows), 'failed': len(P) - len(rows), 'band': st,
                              'bright_gap_eV': {'mean': float(g.mean()), 'sd': float(g.std()),
@@ -209,8 +225,8 @@ def stage_uv_band9(run, jobs=None, orca=None):
                              'f_mean': float(np.mean([max(x[2] for x in t) for t in rows]))}
         curves[name] = sig
         bright[name] = dict(zip(ok, gaps))
-        run.log(f'{name}: {len(rows)}/{len(P)} runs; band peak {st["peak_eV"]:.3f} eV ({st["peak_nm"]:.1f} nm), '
-                f'FWHM {st["fwhm_eV"]:.2f} eV, f {st["f_integrated"]:.3f}; bright gap {g.mean():.3f} +- '
+        run.log(f'{name}: {len(rows)}/{len(P)} runs; band peak {st["peak_eV"]:.3f} +- '
+                f'{st["peak_bootstrap_sd_eV"]:.3f} eV (bootstrap; {st["peak_nm"]:.1f} nm), FWHM {st["fwhm_eV"]:.2f} eV, f {st["f_integrated"]:.3f}; bright gap {g.mean():.3f} +- '
                 f'{g.std() / np.sqrt(len(g)):.3f} eV (sd {g.std():.3f})')
     if 'full' in out['sets'] and 'control' in out['sets']:
         pair = [i for i in bright['control'] if i in bright['full']]
@@ -218,7 +234,7 @@ def stage_uv_band9(run, jobs=None, orca=None):
         pf, pc = out['sets']['full']['band']['peak_eV'], out['sets']['control']['band']['peak_eV']
         out['full_minus_control'] = {'peak_eV': pf - pc, 'paired_bright_gap_eV': {
             'n': len(d), 'mean': float(d.mean()), 'sd': float(d.std()), 'sem': float(d.std() / np.sqrt(len(d)))}}
-        run.log(f'full - control: band peak {pf - pc:+.3f} eV; paired bright gap {d.mean():+.3f} +- '
+        run.log(f'full - control: band peak {pf - pc:+.3f} eV (noisy: see the bootstrap sd above); paired bright gap {d.mean():+.3f} +- '
                 f'{d.std() / np.sqrt(len(d)):.3f} eV ({len(d)} pairs, sd {d.std():.3f})')
     sp = run.p('results', 'uv_spectrum.json')
     if sp.exists() and 'control' in out['sets']:
@@ -227,23 +243,26 @@ def stage_uv_band9(run, jobs=None, orca=None):
             out['model_band_peak_eV'] = mp_
             out['control_minus_model_peak_eV'] = out['sets']['control']['band']['peak_eV'] - mp_
             run.log(f'control - model (uv_spectrum) band peak {out["control_minus_model_peak_eV"]:+.3f} eV')
+    # best estimate of the band position: the model's band (5000 samples, smooth) moved by mean gap differences,
+    # which are robust where the band maxima of a few hundred ab initio samples are not
     fp = run.p('results', 'uv_fc_check.json')
-    if fp.exists() and 'full' in out['sets']:
-        fc = json.loads(fp.read_text())
-        corr = {}
-        ck = fc.get('control')
-        tz = next((k for k in fc.get('level_keys', []) if k.startswith(f'cas{nel}{norb}_') and k.endswith('ccpvtz')), None)
-        lev = fc.get('summary', {}).get('levels', {})
-        if basis.lower() == 'cc-pvdz' and tz in lev:
-            corr['basis_tz_minus_dz'] = lev[tz]['qd']['minus_control']['mean']
-        m = fc.get('summary', {}).get('mrci', {}).get('minus_same_level_qd')
-        if m:
-            corr['mrci_q_minus_qd'] = m['mean']
-        if corr:
-            pk = out['sets']['full']['band']['peak_eV'] + sum(corr.values())
-            out['full_corrected'] = {'corrections_eV': corr, 'peak_eV': pk, 'peak_nm': EV_NM / pk}
-            run.log('full band with the uv_fc_check corrections (' + ', '.join(f'{k} {v:+.3f}' for k, v in corr.items())
-                    + f'): peak {pk:.3f} eV ({EV_NM / pk:.0f} nm); experiment 335 nm')
+    mpk = out.get('model_band_peak_eV')
+    if mpk and 'full_minus_control' in out:
+        shifts = {'missing_modes_full_minus_control': out['full_minus_control']['paired_bright_gap_eV']['mean']}
+        if fp.exists():
+            sm = json.loads(fp.read_text()).get('summary', {})
+            if sm.get('mrci', {}).get('minus_model'):
+                shifts['uv_fc_check_mrci_q_minus_model'] = sm['mrci']['minus_model']['mean']
+            else:
+                tz = sm.get('levels', {}).get(f'cas{nel}{norb}_ccpvtz', {}).get('qd', {}).get('minus_model')
+                if tz:
+                    shifts['uv_fc_check_tz_qd_minus_model'] = tz['mean']
+        pk = mpk + sum(shifts.values())
+        out['best_estimate'] = {'model_band_peak_eV': mpk, 'shifts_eV': shifts, 'peak_eV': pk, 'peak_nm': EV_NM / pk,
+                                'note': 'model band peak + mean gap differences (paired full - control here; level '
+                                        'minus model from uv_fc_check); experiment 335 nm'}
+        run.log('best estimate: model band peak ' + f'{mpk:.3f} eV ' + ' '.join(f'{k} {v:+.3f}' for k, v in shifts.items())
+                + f' -> {pk:.3f} eV ({EV_NM / pk:.0f} nm); experiment 335 nm')
     out['minutes'] = (time.time() - t0) / 60
     run.p('results', 'uv_band9.json').write_text(json.dumps(out, indent=1, default=float))
     if table:
