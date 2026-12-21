@@ -147,3 +147,67 @@ def test_damped_dihedral_and_fragment_energies():
     e = P.fragment_energies(R0, v, m)
     kin = 0.5 * np.sum(m[:, None] * v * v) * P.AMU_A2_FS2_EV
     assert abs(e['rot'] - kin) < 1e-10 and abs(e['vib_kinetic']) < 1e-10 and abs(e['tker'] - tk_corr) < 1e-12
+
+
+def test_uv_ch2_force_with_stub_and_mock_orca(tmp_path, monkeypatch):
+    """uv_ch2_force: frames from a rerun trajectory, finite differences of mock ORCA energies (exact gradient known)
+    and of the restrained stub surface (restraint forces only for CH2, the learned r_CO force for r_CO)."""
+    pytest = __import__('pytest')
+    pytest.importorskip('ase')
+    import json
+    from pathlib import Path
+    from diabml.geometry import ch2oo_positions9
+    from diabml.workflow import uv_ch2_force as F
+    from diabml.workflow.uv_fc_check import HARTREE_EV
+    st = _Stub()
+    ps = P.PhotoSurface(st, st.meta['coord_names'], st.meta['fixed_coordinates'])
+    R0 = ps.minimize()
+    R0 = R0 + np.array([[0, 0, 0], [0, 0, 0], [0.1, 0.05, 0], [0.02, 0.01, 0], [-0.01, 0.02, 0]])  # off the minimum
+    dc = {'dt_fs': 0.2, 't_max_fs': 20.0, 'r_diss': 4.0, 'decoherence': 0.1, 'record_every': 5,
+          'reverse_frustrated': False}
+    fr, o = F.rerun_frames(ps, R0, np.zeros((5, 3)), 1, 7, dc, [0.0, 5.0, 10.0, 50.0], 3.0)
+    assert np.allclose([f['t'] for f in fr], [0.0, 5.0, 10.0]) and o['outcome'] == 'bound'
+    assert np.allclose(fr[0]['R'], R0)
+    for f in fr:
+        f['id'] = 'x'
+    data = Path(__file__).parent / 'data'
+    monkeypatch.setenv('MOCK_ORCA_GEOM', '1')
+    monkeypatch.setenv('MOCK_ORCA_TABLE', str(tmp_path / 'empty.json'))
+    (tmp_path / 'empty.json').write_text('{}')
+    spec = {'ncas': 6, 'nelecas': 8, 'nroots': 4, 'basis': 'cc-pVDZ', 'symmetry': 'Cs', 'wfnsym': "A'",
+            'max_cycle': 100}
+    opts = {'nel': 8, 'norb': 6, 'basis': 'cc-pVDZ', 'nroots_oop': 4, 'h_bond': 0.01, 'h_angle': 1.0, 'h_oop': 5.0,
+            'out_of_plane': True, 'level': 'qd', 'maxcore': 1000, 'keywords': '', 'jobs': 3, 'timeout_s': 60}
+    import os
+    os.chmod(data / 'mock_orca.py', 0o755)
+    rows, recs = F.run_force_test(ps, fr, tmp_path / 'wd', (data / 'mock_orca.py').resolve(), spec, opts,
+                                  log=lambda *a: None)
+    assert len(recs) == 3 and len(rows) == 12
+    # the mock: E = -100 + 0.01 sum(x^2) Eh (+0.1 Eh per root) in the input frame (ch2oo_positions9)
+    r = recs[1]
+    X = np.array(r['X'])
+    from diabml.geometry import NINE
+    def e(Y):
+        return 0.01 * np.sum(ch2oo_positions9(Y[None])[0] ** 2) * HARTREE_EV
+    for n in F.IN_PLANE:
+        j = NINE.index(n)
+        h, hr = F._step(n, 1e-4, 1e-3)
+        Yp, Ym = X.copy(), X.copy()
+        Yp[j] += h
+        Ym[j] -= h
+        exact = (e(Yp) - e(Ym)) / (2 * hr)
+        for s in range(4):
+            assert abs(r['states'][s]['g_ab'][n] - exact) < 2e-3 * max(1, abs(exact))
+        assert abs(r['states'][2]['g_ab_minus_s0'][n]) < 1e-6
+    # model: CH2 gradients are restraint forces, equal on every state; r_CO carries the learned surface
+    g = [r['states'][s]['g_model']['a_HCO1'] for s in range(4)]
+    assert np.ptp(g) < 1e-8 and abs(g[0]) > 1e-4
+    assert r['match']['aprime_roots_nosym'] == [0, 1, 2, 3]
+    assert all(k > 0 for k in r['states'][1]['k_oop_model'].values()) and 'twist' in r['states'][1]['k_oop_ab']
+    inp = (tmp_path / 'wd' / 'g001_r_CH1_p.inp').read_text()
+    assert 'MORead' in inp and 'g001_c.gbw' in inp and 'UseSym' in inp
+    assert 'UseSym' not in (tmp_path / 'wd' / 'g001_twist.inp').read_text()
+    s = F.summarize(recs)
+    assert s['excited']['n'] + s.get('s0', {'n': 0})['n'] + s['near_crossing_frames_skipped'] == 3
+    assert s['excited']['reorg_eV']['ab_mean'] >= 0
+    json.dumps(s)

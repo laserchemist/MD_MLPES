@@ -69,6 +69,7 @@ UV band (see diabml/workflow/uv.py and uv_parallel.py; docs/uv_workflow.md):
     python -m diabml.workflow.ch2oo uv_fssh   RUN --jobs 6    # surface hopping: O(1D) yield, TKER, beta
     python -m diabml.workflow.ch2oo uv_fc_check RUN --jobs 6 --orca DIR   # ORCA: bright gap at larger CAS/basis, EOM
     python -m diabml.workflow.ch2oo uv_band9 RUN --jobs 12 --orca DIR     # ORCA: ab initio band, 9-D vs 3-mode Wigner
+    python -m diabml.workflow.ch2oo uv_ch2_force RUN --jobs 12 --orca DIR # ORCA: CH2 forces along FSSH vs restraints
     python -m diabml.workflow.ch2oo ir_replot  RUN            # redraw IR3/IR4 and ir.html from the saved spectra
     python -m diabml.workflow.ch2oo vib_levels RUN            # quantum levels on the well polynomial -> RUN/vib_levels.html
 
@@ -1574,7 +1575,7 @@ figcaption,.src{{color:var(--muted);font-size:14px}} pre{{background:var(--panel
 
 # ------------------------------------------------------------------------------------------------ cli
 STAGES = ['init', 'refs', 'status', 'ladder', 'nacs', 'propose', 'compute', 'merge', 'train', 'figures', 'tables',
-          'report', 'production', 'explore', 'fill', 'audit', 'repair', 'track', 'dipoles', 'dipole_fit', 'ir', 'gs_grid', 'vib_levels', 'method_cut', 'ir_replot', 'freeze', 'shell', 'shell_check', 'well9d', 'well9d_fit', 'well9d_tz', 'well9d_vpt2', 'well9d_dipole', 'well9d_vci', 'well9d_bands', 'well9d_isotopes', 'well9d_compare', 'rpmd9d', 'rpmd_plan', 'dynamics_report', 'rpmd_check', 'well9d_extend', 'vci_report', 'uv_states', 'tdm', 'tdm_fit', 'uv_spectrum', 'uv_pimd', 'uv_fssh', 'uv_fc_check', 'uv_band9', 'all']
+          'report', 'production', 'explore', 'fill', 'audit', 'repair', 'track', 'dipoles', 'dipole_fit', 'ir', 'gs_grid', 'vib_levels', 'method_cut', 'ir_replot', 'freeze', 'shell', 'shell_check', 'well9d', 'well9d_fit', 'well9d_tz', 'well9d_vpt2', 'well9d_dipole', 'well9d_vci', 'well9d_bands', 'well9d_isotopes', 'well9d_compare', 'rpmd9d', 'rpmd_plan', 'dynamics_report', 'rpmd_check', 'well9d_extend', 'vci_report', 'uv_states', 'tdm', 'tdm_fit', 'uv_spectrum', 'uv_pimd', 'uv_fssh', 'uv_fc_check', 'uv_band9', 'uv_ch2_force', 'all']
 
 
 def main(argv=None):
@@ -1615,7 +1616,7 @@ def main(argv=None):
         sys.exit('explore belongs to active-learning runs: make one with --template explore')
     if a.stage in ('propose', 'compute', 'merge', 'fill') and not active_run:
         sys.exit(f'{a.stage} belongs to active-learning runs: make one with --template active ([active] enabled = true)')
-    from . import active, audit, dipoles, explore, fill, ir, production, repair, track, vib_levels, gs_grid, method_cut, shell, uv_fc_check, uv_band9
+    from . import active, audit, dipoles, explore, fill, ir, production, repair, track, vib_levels, gs_grid, method_cut, shell, uv_fc_check, uv_band9, uv_ch2_force
     from . import well9d, vci9, vci_report, isotopes9, compare9, rpmd9, dynamics_report, rpmd_check, extend9
     from . import uv, uv_dyn
     for st in todo:
@@ -1663,6 +1664,7 @@ def main(argv=None):
          'method_cut': lambda: method_cut.stage_method_cut(run, a.jobs, a.orca),
          'uv_fc_check': lambda: uv_fc_check.stage_uv_fc_check(run, a.jobs, a.orca),
          'uv_band9': lambda: uv_band9.stage_uv_band9(run, a.jobs, a.orca),
+         'uv_ch2_force': lambda: uv_ch2_force.stage_uv_ch2_force(run, a.jobs, a.orca),
          'train': lambda: stage_train(run),
          'figures': lambda: stage_figures(run), 'tables': lambda: stage_tables(run),
          'report': lambda: stage_report(run)}[st]()

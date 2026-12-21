@@ -454,10 +454,11 @@ def fragment_energies(R, v, m):
 
 
 def run_fssh(ps, R0, V0, state, dt=0.2, t_max=300.0, r_diss=4.0, decoherence=0.1, rng=None, every=5,
-             reverse_frustrated=False, max_drift_eV=0.2):
+             reverse_frustrated=False, max_drift_eV=0.2, record_positions=False):
     """One FSSH trajectory from positions R0 (5, 3) A and velocities V0 (A/fs) on adiabatic `state`.
     Returns a dict: per-step records (every `every` steps), hops, the outcome ('dissociated' with time, state,
-    TKER and recoil direction; or 'bound'), and the total-energy drift."""
+    TKER and recoil direction; or 'bound'), and the total-energy drift. record_positions: also store the positions
+    (record['R'], (n, 5, 3) A) at every recorded step."""
     rng = rng or np.random.default_rng()
     m = ps.m
     ns = ps.n_states
@@ -469,7 +470,7 @@ def run_fssh(ps, R0, V0, state, dt=0.2, t_max=300.0, r_diss=4.0, decoherence=0.1
     k = int(state)
     a = s['F'][k] / m[:, None] / AMU_A2_FS2_EV          # eV/A/amu -> A/fs^2
     E0 = s['E'][k] + kinetic(v, m)
-    rec = {k_: [] for k_ in ('t', 'state', 'pop', 'E', 'r_OO', 'E_tot')}
+    rec = {k_: [] for k_ in ('t', 'state', 'pop', 'E', 'r_OO', 'E_tot') + (('R',) if record_positions else ())}
     hops, frustrated = [], 0
     iOO = ps.names.index('r_OO')
     t, step = 0.0, 0
@@ -481,6 +482,8 @@ def run_fssh(ps, R0, V0, state, dt=0.2, t_max=300.0, r_diss=4.0, decoherence=0.1
             rec['t'].append(t); rec['state'].append(k); rec['pop'].append(np.abs(c[:ns]) ** 2)
             rec['E'].append(s['E'][:ns].copy()); rec['r_OO'].append(float(x[iOO]))
             rec['E_tot'].append(float(s['E'][k] + kinetic(v, m)))
+            if record_positions:
+                rec['R'].append(R.copy())
         # nuclei: velocity Verlet on the active state
         v_half = v + 0.5 * dt * a
         R = R + dt * v_half

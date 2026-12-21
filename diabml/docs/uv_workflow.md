@@ -269,6 +269,35 @@ folder (move `data/fssh.jsonl` aside). Run 28 with `zpe_scale = 0.5`: TKER 6,950
 355 / 389 / 417 nm against 7,100 / 6,740 / 6,700 with the full zero point (experiment 3,800 at 389, 3,400 at 417):
 removing ~1,600 cm⁻¹ of start energy takes off only 130–550 cm⁻¹, so zero-point leakage is not the cause.
 
+### `uv_ch2_force`: do the CH2 restraints hide real forces?
+
+```
+python -m diabml.workflow.ch2oo uv_ch2_force runs/28_uv_fcw --jobs 12 --orca DIR
+```
+
+Half the sampled zero-point energy barely lowers the FSSH TKER (6,740 -> 6,610 cm-1 at 389 nm against 3,800
+measured), so zero-point leakage does not explain it. The model holds the CH2 group with restraints that are the same
+on every state, so the H2CO fragment cannot take up energy through its bend, rock or C-H stretches. This stage
+measures what the real surfaces do there before a higher-dimensional fit is attempted.
+
+- `[uv_ch2_force] n_traj` (8) dissociating trajectories at `wavelength_nm` (388.86), spread over their dissociation
+  times, are run again with the model from the same start and seed (the log says whether each rerun is identical to
+  fssh.jsonl), with positions recorded; frames at `times_fs` (0-100 fs) while r_OO <= `r_max` (3.0 A).
+- At each frame: SA4-CASSCF(8,6)+NEVPT2 (the data's level and A' roots, `level` qd) at the frame and +-h along r_CH1,
+  r_CH2, a_HCO1, a_HCO2 and r_CO (h 0.01 A, 1 deg; displaced runs read the frame's orbitals). r_CO is a check:
+  the model describes it. With `out_of_plane` the CH2 twist and wag curvatures come from no-symmetry SA6 runs
+  (h 5 deg; the A' roots are matched by energy). 14 ORCA runs per frame, about an hour for ~60 frames at 12 jobs.
+- The model's numbers come from the same displaced geometries on the restrained surface, state by state.
+
+Outputs: results/uv_ch2_force.json (per frame and state: gradients, curvatures, g_k - g_S0, reorganization energy;
+summary over active-state frames), tables/uv_ch2_force.csv, figures/UVCH2_force.png.
+
+How to read it: `g_ab_minus_s0` is the state-specific push on CH2 that the model sets to zero. The in-plane
+reorganization energy (sum g^2/2k, diagonal) ab initio minus model, against the ~0.36 eV excess TKER at 389 nm,
+says whether the restraints can account for the recoil miss. A negative twist or wag curvature on the active state
+means the planar trajectory sits on a ridge (a case for non-planar surfaces). Frames whose active state is within
+0.05 eV of another are left out of the summary.
+
 ## Checks done
 
 - SA4-CASSCF(8,6)/6-31G* at the reference geometry (r(O–O) 1.35 Å, ∠COO 117.7°) reproduces the shipped energies to

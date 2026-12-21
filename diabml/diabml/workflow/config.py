@@ -351,6 +351,24 @@ DEFAULTS = {
         'maxcore': 3000,
         'timeout_s': 7200,
     },
+    'uv_ch2_force': {               # ab initio CH2 forces along FSSH trajectories vs the restraints (diabml/workflow/uv_ch2_force.py)
+        'wavelength_nm': 388.86,    # trajectories from data/fssh.jsonl at this wavelength
+        'n_traj': 8,                # dissociated trajectories, spread over their dissociation times
+        'times_fs': [0.0, 10.0, 20.0, 30.0, 40.0, 60.0, 80.0, 100.0],
+        'r_max': 3.0,               # skip frames with r_OO beyond this (Angstrom)
+        'h_bond': 0.01,             # finite-difference steps: Angstrom
+        'h_angle': 1.0,             # degrees (H-C-O angles)
+        'h_oop': 5.0,               # degrees (CH2 twist and wag; curvature only)
+        'out_of_plane': True,
+        'nroots_oop': 6,            # no-symmetry runs for the out-of-plane curvature: A' and A'' roots
+        'level': 'qd',              # qd | sc (NEVPT2 energies used)
+        'basis': '',                # empty: the data's
+        'active_space': [],         # [nel, norb]; empty: the data's
+        'keywords': '',
+        'jobs': 0,                  # 0: [compute] jobs
+        'maxcore': 3000,
+        'timeout_s': 7200,
+    },
     'method_cut': {                 # CCSD(T) and FIC-NEVPT2 along r(O-O) cuts of a gs_grid (diabml/workflow/method_cut.py)
         'a_COO': 117.7,             # nearest grid value is used
         'r_CO': [1.244, 1.269, 1.294],
