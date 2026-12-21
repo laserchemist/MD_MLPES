@@ -97,6 +97,10 @@ def test_mode_selection_batch_forces_and_co_action():
     assert np.allclose(Xa.std(0), Xm.std(0), rtol=0.15)          # the model coordinates keep their spread
     t = P.wigner_ensemble(ps, R0, 2000, rng, temperature=1000.0)
     assert t['zpe_eV'] == m['zpe_eV'] and ps.batch(t['positions'])[0][:, 1].std() > Xm[:, 1].std()
+    h = P.wigner_ensemble(ps, R0, 2000, rng, zpe_scale=0.5)        # reduced zero point: widths x sqrt(0.5)
+    assert abs(h['zpe_eV'] - 0.5 * m['zpe_eV']) < 1e-12
+    assert abs(ps.batch(h['positions'])[0].std(0)[0] / Xm.std(0)[0] - np.sqrt(0.5)) < 0.08
+    assert abs(np.abs(h['velocities']).std() / np.abs(m['velocities']).std() - np.sqrt(0.5)) < 0.08
     E, F = ps.energies_forces_batch(a['positions'][:8])
     s = ps.solve(a['positions'][3])
     assert abs(E[3] - s['E'][0]) < 1e-10 and np.abs(F[3] - s['F'][0]).max() < 1e-8

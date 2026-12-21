@@ -151,13 +151,14 @@ def stage_uv_spectrum(run):
     curves = {}
     for it, T in enumerate(temps):
         ens = wigner_ensemble(ps, R0, int(dc['n_samples']), rng, min_cm=float(dc['min_cm']), temperature=T,
-                              modes=dc['sample_modes'])
+                              modes=dc['sample_modes'], zpe_scale=float(dc.get('zpe_scale', 1.0)))
         if it == 0:
             fr = ens['model_fraction']
             run.log('normal modes (cm-1, share of curvature from the learned surface): ' + ', '.join(
                 f'{v:.0f} ({w:.2f})' for v, w in zip(ens['freq_cm'], fr) if v > float(dc['min_cm'])))
             run.log(f'sampled ({dc["sample_modes"]}): ' + ', '.join(f'{v:.0f}' for v in ens['sampled_cm'])
-                    + f' cm-1; harmonic ZPE of the sampled modes {ens["zpe_eV"]:.3f} eV')
+                    + f' cm-1; harmonic ZPE of the sampled modes {ens["zpe_eV"]:.3f} eV'
+                    + (f' (zpe_scale {ens["zpe_scale"]:g})' if ens['zpe_scale'] != 1.0 else ''))
         X, dE, mu0, f = vertical_properties(ps, kind, tdm, ens['positions'])
         sig, sig_k = _spectrum(dE, f, Eg, delta)
         st = band_stats(Eg, sig)
@@ -165,6 +166,7 @@ def stage_uv_spectrum(run):
         lo, hi = ref.coords.min(0), ref.coords.max(0)
         inside = np.all((X >= lo) & (X <= hi), 1)
         row = {'band': st, 'shift_to_experiment_eV': float(shift), 'zpe_sampled_eV': ens['zpe_eV'],
+               'zpe_scale': ens['zpe_scale'],
                'coord_sd': dict(zip(ps.names, map(float, X.std(0)))),
                'inside_data_fraction': float(inside.mean()),
                'per_state_f_mean': {f'S{k}': float(f[:, k - 1].mean()) for k in range(1, ns)},

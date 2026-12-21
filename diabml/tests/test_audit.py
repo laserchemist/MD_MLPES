@@ -541,3 +541,54 @@ def test_uv_fc_check_with_mock_orca(tmp_path, monkeypatch):
     mi = (d / 'p000_mrci.inp').read_text()
     assert '%mrci' in mi and 'refs cas(8,6) end' in mi and 'PTMethod' not in mi and 'NoFrozenCore' not in mi
     assert not (d / 'p003_mrci.inp').exists()
+
+
+def test_uv_band9_with_mock_orca(tmp_path, monkeypatch):
+    """uv_band9: 9-D Wigner geometries from a PolyWell, skeletal-only control, ab initio band per set, paired gaps."""
+    from diabml.geometry import NINE, NINE_REF
+    from diabml.wellfit import PolyWell
+    from diabml.workflow import uv_band9 as B
+    # a harmonic 9-D well in its stored units (A, degrees): 0.05 eV per (scale)^2 in every coordinate
+    scale = np.array([0.05, 5.0, 0.05, 0.05, 0.05, 5.0, 5.0, 10.0, 10.0])
+    pw = np.eye(9, dtype=int) * 2
+    well = PolyWell(NINE, [NINE_REF[n] for n in NINE], scale, pw, np.full(9, 0.05),
+                    {n: [-1e3, 1e3] for n in NINE}, meta={'order': 2})
+    well.save(tmp_path / 'well9d.npz')
+    xm, P0, modes, labels, share, dev = B.well_modes(well)
+    assert np.allclose(xm, [NINE_REF[n] for n in NINE], atol=1e-6) and dev < 1.0 and (modes.omega > 0).all()
+    assert (share > 0.5).sum() == 3                       # r_OO, a_COO, r_CO
+    q, P = B.wigner_positions(modes, 4000, np.random.default_rng(1))
+    assert abs(np.var(q) - 0.5) < 0.02
+    X = B.internal(P)
+    assert abs(X[:, 0].mean() - NINE_REF['r_OO']) < 0.01 and X[:, 7].std() > 1.0
+    Xc = B.internal(B.positions(modes, q * (share > 0.5)))
+    assert Xc[:, 7].std() < 1e-6 and Xc[:, 3].std() < 0.01 and Xc[:, 0].std() > 0.01
+
+    ref = RefSet.load(W.C.PACKAGE_ROOT / 'data' / 'ch2oo_casscf.npz')
+    ref.meta = dict(ref.meta, spec={'ncas': 6, 'nelecas': 8, 'nroots': 4, 'basis': 'cc-pVDZ', 'symmetry': 'Cs',
+                                    'wfnsym': "A'", 'spin_ss': 0.0, 'max_cycle': 100})
+    run_dir = tmp_path / 'b9'
+    W.stage_init(run_dir, 'quick')
+    ref.save(run_dir / 'data' / 'refs.npz')
+    (run_dir / 'results' / 'uv_spectrum.json').write_text(json.dumps({'band': {'peak_eV': 5.0, 'peak_nm': 248.0}}))
+    with open(run_dir / 'config.toml', 'a') as fh:
+        fh.write(f'\n[uv_band9]\nwell_model = "{tmp_path / "well9d.npz"}"\nn_points = 8\nn_control = 4\nnroots = 4\n')
+    monkeypatch.setenv('MOCK_ORCA_GEOM', '1')
+    monkeypatch.setenv('MOCK_ORCA_UV', '1')
+    monkeypatch.setenv('MOCK_ORCA_TABLE', str(tmp_path / 'empty.json'))
+    (tmp_path / 'empty.json').write_text('{}')
+    W.main(['uv_band9', str(run_dir), '--orca', str(DATA / 'mock_orca.py'), '--jobs', '3'])
+    out = json.loads((run_dir / 'results' / 'uv_band9.json').read_text())
+    assert out['sets']['full']['n'] == 8 and out['sets']['control']['n'] == 4
+    gap = 0.2 * UF_HARTREE_EV()                            # the mock's bright root is 0.2 Eh up
+    assert abs(out['sets']['control']['bright_gap_eV']['mean'] - gap) < 0.05
+    assert out['full_minus_control']['paired_bright_gap_eV']['n'] == 4
+    assert 'control_minus_model_peak_eV' in out
+    inp = (run_dir / 'data' / 'uv_band9' / 'f0000.inp').read_text()
+    assert 'UseSym' not in inp and 'irrep' not in inp and 'nroots 4' in inp and 'QDType' in inp
+    assert (run_dir / 'figures' / 'UVB9_band9.png').exists()
+
+
+def UF_HARTREE_EV():
+    from diabml.workflow import uv_fc_check as UF
+    return UF.HARTREE_EV

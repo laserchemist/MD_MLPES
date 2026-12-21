@@ -237,6 +237,32 @@ python -m diabml.workflow.ch2oo uv_fc_check runs/28_uv_fcw --orca /path/to/orca_
   3.853 eV vs QD-NEVPT2 3.905 eV (-0.05 eV; Pople -0.08 eV), 66 s on one core. To keep earlier results, run it in a
   copy of the run folder (it rewrites `results/uv_fc_check.json`); finished NEVPT2/EOM outputs are reused.
 
+### `uv_band9`: is the band position a sampling error?
+
+The model and its Wigner ensemble cover three planar coordinates (r_OO, a_COO, r_CO); the CH2 group is held by
+restraints, so six of the nine modes carry no zero-point motion in the band. This stage builds the band ab initio, with
+no network, from Wigner geometries of the 9-D CCSD(T) well (`[uv_band9] well_model`, default
+`../31_cc4d/models/well9d.npz`):
+
+```bash
+python -m diabml.workflow.ch2oo uv_band9 runs/28_uv_fcw --orca /path/to/orca_folder --jobs 12
+```
+
+* Full set: `n_points` (600) harmonic Wigner samples of all nine modes (Eckart-projected Cartesian normal modes of
+  the polynomial's exact Hessian). Control: the first `n_control` (300) of the same draws with every non-skeletal
+  mode (skeletal = r_OO + a_COO + r_CO carry over half the potential-energy distribution) set back to zero, so
+  full − control is a paired difference.
+* Level: SA`nroots`-CASSCF(data space)/`basis` + QD-NEVPT2, no symmetry (`nroots` 6: A′- and A″-like roots
+  together), default cc-pVDZ. Band = sum over roots of Gaussians (`broadening_eV` 0.08) weighted by ORCA's QD-NEVPT2
+  oscillator strengths.
+* Outputs: `results/uv_band9.json` (per set: band peak, FWHM, f, mean bright gap; `full_minus_control`; control
+  minus the model's `uv_spectrum` band; with `uv_fc_check.json` present, the full band shifted by its basis-set and
+  MRCI+Q corrections), `tables/uv_band9.csv`, `figures/UVB9_band9.png`. Inputs/outputs in `data/uv_band9/`, reused.
+
+`[uv_dyn] zpe_scale` (default 1) scales the energy in every sampled mode of the `uv_spectrum` ensemble, which seeds
+`uv_fssh`: a reduced-zero-point start to test zero-point leakage into the recoil energy. Run it in a copy of the run
+folder (move `data/fssh.jsonl` aside).
+
 ## Checks done
 
 - SA4-CASSCF(8,6)/6-31G* at the reference geometry (r(O–O) 1.35 Å, ∠COO 117.7°) reproduces the shipped energies to

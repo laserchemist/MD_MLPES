@@ -228,7 +228,8 @@ class PhotoSurface:
 
 
 # ------------------------------------------------------------------------------------------------ Wigner sampling
-def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005, temperature=0.0, modes='model', frac_min=0.05):
+def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005, temperature=0.0, modes='model', frac_min=0.05,
+                    zpe_scale=1.0):
     """n geometries and velocities from the harmonic Wigner distribution of S0 at its minimum R0.
 
     Each sampled mode j gets independent Gaussian Q_j, P_j (mass-weighted) with
@@ -236,6 +237,8 @@ def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005, temperature=0.0, 
     (v = 0 at T = 0). modes = 'model': only the modes whose curvature comes mostly (above frac_min) from the learned
     surface; the C-H frame modes, which only the restraints hold, start at rest (their zero-point energy would be
     fictitious and could leak into the reaction). modes = 'all': every mode above min_cm.
+    zpe_scale < 1 scales the energy in every sampled mode (both widths by sqrt(zpe_scale)): a reduced-zero-point
+    start, the usual test for zero-point leakage in classical trajectories.
     Returns positions (n, 5, 3), velocities (n, 5, 3) A/fs, all frequencies (cm-1), the model fraction of each
     mode, the sampled frequencies and their harmonic zero-point energy (eV)."""
     nu, V = ps.normal_modes(R0, delta)
@@ -252,6 +255,7 @@ def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005, temperature=0.0, 
         cth = 1.0 / np.tanh(0.5 * x)
     else:
         cth = np.ones(len(vib))
+    cth = cth * float(zpe_scale)
     sq = np.sqrt(HBAR_EV_FS / (2 * w) * cth / AMU_A2_FS2_EV)   # sd of Q (amu^1/2 A)
     sp = np.sqrt(HBAR_EV_FS * w / 2 * cth / AMU_A2_FS2_EV)     # sd of P (amu^1/2 A / fs)
     Q = rng.standard_normal((n, len(vib))) * sq
@@ -260,7 +264,8 @@ def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005, temperature=0.0, 
     pos = np.asarray(R0, float)[None] + (Q @ L.T).reshape(n, 5, 3)
     vel = (Pm @ L.T).reshape(n, 5, 3)
     return {'positions': pos, 'velocities': vel, 'freq_cm': nu, 'model_fraction': frac, 'sampled_cm': nu[vib],
-            'zpe_eV': float(0.5 * np.sum(nu[vib]) / EV_CM), 'temperature_K': float(temperature or 0.0),
+            'zpe_eV': float(0.5 * np.sum(nu[vib]) / EV_CM * float(zpe_scale)), 'zpe_scale': float(zpe_scale),
+            'temperature_K': float(temperature or 0.0),
             'modes': modes}
 
 

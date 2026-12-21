@@ -120,6 +120,7 @@ DEFAULTS = {
         'temperatures_K': [0.0, 295.0],   # spectra at these temperatures (Beames: jet; Ting: room T); the first seeds uv_fssh
         'sample_modes': 'model',    # model: only modes the surface describes get zero-point energy (C-H frame at rest); all
         'min_cm': 100.0,            # normal modes below this are not sampled (translations, rotations)
+        'zpe_scale': 1.0,           # < 1: reduced zero-point start (energy in every sampled mode times this); seeds uv_fssh
         'seed': 0,
         'broadening_eV': 0.05,      # Gaussian standard deviation per sample
         'E_min_eV': 2.4, 'E_max_eV': 6.0,
@@ -334,6 +335,21 @@ DEFAULTS = {
         'jobs': 0,                  # 0: [compute] jobs
         'maxcore': 3000,            # MB per ORCA process
         'timeout_s': 14400,
+    },
+    'uv_band9': {                   # ab initio band at 9-D vs skeletal-only Wigner geometries (diabml/workflow/uv_band9.py)
+        'well_model': '../31_cc4d/models/well9d.npz',   # 9-D CCSD(T) PolyWell (relative to the run folder)
+        'n_points': 600,            # full-dimensional Wigner samples
+        'n_control': 300,           # the first n_control of them with only the skeletal modes (r_OO, a_COO, r_CO) kept
+        'basis': 'cc-pVDZ',
+        'active_space': [],         # [nel, norb]; empty: the data's
+        'nroots': 6,                # no symmetry: A'-like and A''-like roots together
+        'temperature_K': 0.0,
+        'broadening_eV': 0.08,      # Gaussian sd per root (fewer samples than uv_spectrum)
+        'seed': 0,
+        'keywords': '',
+        'jobs': 0,                  # 0: [compute] jobs
+        'maxcore': 3000,
+        'timeout_s': 7200,
     },
     'method_cut': {                 # CCSD(T) and FIC-NEVPT2 along r(O-O) cuts of a gs_grid (diabml/workflow/method_cut.py)
         'a_COO': 117.7,             # nearest grid value is used
