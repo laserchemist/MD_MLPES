@@ -211,3 +211,17 @@ def test_uv_ch2_force_with_stub_and_mock_orca(tmp_path, monkeypatch):
     assert s['excited']['n'] + s.get('s0', {'n': 0})['n'] + s['near_crossing_frames_skipped'] == 3
     assert s['excited']['reorg_eV']['ab_mean'] >= 0
     json.dumps(s)
+
+
+def test_parse_orca_qd_table_without_irrep_column(tmp_path):
+    """No-symmetry ORCA 6.1 prints the QD-NEVPT2 total energies without the irrep column."""
+    from diabml.workflow import audit as AU
+    t = ("---- THE CAS-SCF GRADIENT HAS CONVERGED ----\nCASSCF RESULTS\n" +
+         "".join(f"ROOT   {k}:  E=    -188.{k}000000000 Eh\n" for k in range(3)) +
+         "NEVPT2 Results\n" + "".join(f"  Total Energy (E0+dE)    : E  = -189.{k}00000000\n" for k in range(3)) +
+         "QD-NEVPT2 Results\n QD-NEVPT2 TOTAL ENERGIES\nSTATE   ROOT MULT  Energy/a.u.   MRCI SOC BLOCK INPUT (cm**-1)\n" +
+         "".join(f"   {k}:    {k}    1  -189.07548{k}    EDIAG[{k}] -41497271.730144\n" for k in range(3)) +
+         "****ORCA TERMINATED NORMALLY****\n")
+    (tmp_path / 'x.out').write_text(t)
+    r = AU.parse_orca(tmp_path / 'x.out', 3)
+    assert r['qd'] == [-189.075480, -189.075481, -189.075482]

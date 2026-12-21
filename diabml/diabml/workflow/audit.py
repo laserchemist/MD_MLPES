@@ -82,7 +82,7 @@ def parse_orca(path, nroots=4):
         out['sc'] = [float(x) for x in re.findall(r'Total Energy \(E0\+dE\)\s+:\s+E\s+=\s+(-?\d+\.\d+)', t[j:k])][:nroots]
     if 'QD-NEVPT2 TOTAL ENERGIES' in t:
         m = t.index('QD-NEVPT2 TOTAL ENERGIES')
-        out['qd'] = [float(x) for x in re.findall(r"^\s*\d+:\s+\d+\s+\d+\s+\S+\s+(-?\d+\.\d+)", t[m:m + 4000], re.M)][:nroots]
+        out['qd'] = [float(x) for x in re.findall(r"^\s*\d+:\s+\d+\s+\d+\s+(?:[A-Za-z]\S*\s+)?(-?\d+\.\d+)", t[m:m + 4000], re.M)][:nroots]
     if len(cas) < nroots or (out['qd'] == [] and 'TERMINATED NORMALLY' not in t):
         return None
     out['terminated_normally'] = 'TERMINATED NORMALLY' in t
