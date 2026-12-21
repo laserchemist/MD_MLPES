@@ -19,6 +19,11 @@ Levels: every [uv_fc_check] active_spaces x bases combination, each an SA[nroots
 run in ORCA. The data's own level (its active space and basis) is always added as the control: the same program
 and settings as the larger levels, so the level effect is gap(level) - gap(control), free of ORCA/PySCF details.
 EOM-CCSD (RHF reference, [uv_fc_check] eom_basis, no symmetry) runs at the first eom_points points when eom is on.
+MRCI+Q ([uv_fc_check] mrci = true): SA-CASSCF in the data's active space and [uv_fc_check] mrci_basis, then an
+uncontracted MRCI (all singles and doubles from the CAS references, frozen 1s cores) on the same A' roots, at the
+first mrci_points points. It tests the reference method: the bright gap with MRCI+Q against QD-NEVPT2 in the same
+basis (control or a requested level). ORCA's final MRCI energies include the unselected-CSF (MR-MP2) estimate and the
+Davidson-1 correction; the plain MRCI and the Pople-corrected gaps are stored too.
 
 Bright state: the root with the largest oscillator strength in ORCA's absorption table for that flavour (CASSCF with
 NEVPT2 diagonal energies -> SC; QD-NEVPT2 -> QD; EOM-CCSD). If ORCA printed no table, the model's bright state index.
@@ -127,6 +132,62 @@ def parse_eom(path):
     return {'roots': roots, 'lead': lead, 'homo': homo, 'table': absorption_rows(t)}
 
 
+def parse_mrci(path):
+    """MRCI gaps (eV, by root, relative to root 0) from an ORCA SA-CASSCF + MRCI run, or None:
+    {'q': final (selected MRCI + unselected estimate + Davidson-1), 'ci': no size-consistency correction,
+    'pople': Pople instead of Davidson-1, 'w0': reference weights, 'table': MR-CI absorption rows}."""
+    if not path.exists():
+        return None
+    t = path.read_text(errors='replace')
+    if 'TERMINATED NORMALLY' not in t:
+        return None
+    i = t.find('MULTI-REFERENCE/MULTI-ROOT DAVIDSON CORRECTION')
+    if i < 0:
+        return None
+    # Root  W(ref)  E(MR-CI)  E(ref)  Delta-E  None  Davidson-1  Davidson-2  Siegbahn  Pople
+    summ = re.findall(r'^\s*(\d+)\s+(\d\.\d+)\s+' + r'\s+'.join([_F] * 8) + r'\s*$', t[i:i + 4000], re.M)
+    if not summ:
+        return None
+    roots = [int(m[0]) for m in summ]
+    w0 = [float(m[1]) for m in summ]
+    eci = np.array([float(m[2]) for m in summ])
+    dav1 = np.array([float(m[6]) for m in summ])
+    pople = np.array([float(m[9]) for m in summ])
+    uns = dict((int(a), float(b)) for a, b in re.findall(r'Root=\s*(\d+)\s+E\(unsel\)=\s*' + _F, t[i:]))
+    eu = np.array([uns.get(k, 0.0) for k in roots])
+    # final energies: the CI-RESULTS "STATE n: Energy=" lines are in energy order; map them back to roots with
+    # the TRANSITION ENERGIES table (State Mult Irrep Root Block mEh eV 1/cm)
+    j = t.find('TRANSITION ENERGIES', i)
+    tr = re.findall(r'^\s*(\d+)\s+\d+\s+\S+\s+(\d+)\s+\d+\s+' + r'\s+'.join([_F] * 3) + r'\s*$',
+                    t[j:j + 3000], re.M) if j > 0 else []
+    efin = eci + eu + dav1
+    gap = lambda e: [float((x - e[0]) * HARTREE_EV) for x in e]
+    out = {'roots': roots, 'w0': w0, 'ci': gap(eci + eu), 'pople': gap(eci + eu + pople), 'q': gap(efin)}
+    if tr and min(int(m[1]) for m in tr) == 0:
+        q = {int(m[1]): float(m[3]) for m in tr}               # eV above the lowest state (3 decimals)
+        if all(k in q for k in roots):
+            qt = [q[k] - q[roots[0]] for k in roots]
+            if max(abs(a - b) for a, b in zip(qt, out['q'])) > 0.002:
+                out['q'] = qt                                   # another correction was active: trust ORCA's table
+    k = t.find('MR-CI Non Relativistic Properties', i)
+    out['table'] = absorption_rows(t[k:]) if k > 0 else []
+    return out
+
+
+def mrci_bright(r, kb):
+    """(gap eV with +Q, plain MRCI gap, Pople gap, fosc, root, how) of the bright MRCI root: the largest fosc in the
+    MR-CI absorption table, else the model's bright state index."""
+    if r['table']:
+        root, _, f = max(r['table'], key=lambda x: x[2])
+        how = 'table'
+    else:
+        root, f, how = kb, float('nan'), 'model index'
+    if root not in r['roots']:
+        return (float('nan'),) * 4 + (root, 'missing')
+    a = r['roots'].index(root)
+    return r['q'][a], r['ci'][a], r['pople'][a], f, root, how
+
+
 def bright_gap(r, flavour, kb):
     """(gap eV, fosc or nan, root, how) of the bright state in one run, for flavour 'sc' or 'qd'."""
     rows = r.get('tables', {}).get(flavour)
@@ -170,6 +231,25 @@ def eom_input(atoms, basis, nroots, maxcore, keywords=''):
              f'%maxcore {int(maxcore)}', '%mdci', f'  nroots {int(nroots)}', '  DoTDM true', 'end', '', '* xyz 0 1']
     lines += [f'{a:2s} {p[0]:15.9f} {p[1]:15.9f} {p[2]:15.9f}' for a, p in atoms]
     return '\n'.join(lines + ['*', ''])
+
+
+def mrci_input(atoms, spec, nel, norb, basis, nroots, maxcore, keywords=''):
+    """SA-CASSCF(nel, norb) (A' roots, as the data) then MRCI on the same roots from the CAS references. ORCA's
+    defaults: Davidson-1 (+Q), MR-MP2 estimate of the unselected CSFs, frozen 1s cores."""
+    t = cas_input(atoms, spec, nel, norb, basis, nroots, maxcore, keywords)
+    t = t.replace('written by diabml uv_fc_check', 'written by diabml uv_fc_check (MRCI+Q)')
+    # no NEVPT2 in this run: the CASSCF block only provides the reference orbitals
+    t = re.sub(r'^\s*PTMethod.*\n', '', t, flags=re.M)
+    t = re.sub(r'^\s*PTSettings.*?^\s*end\s*\n', '', t, flags=re.M | re.S)
+    t = re.sub(r'^\s*QDType.*\n', '', t, flags=re.M)
+    t = t.replace(' NoFrozenCore', '')                          # MRCI correlates the valence electrons only
+    irrep = 0
+    m = re.search(r'^\s*irrep\s+(\d+)', t, re.M)
+    if m:
+        irrep = int(m.group(1))
+    blk = ['%mrci', '  citype MRCI', f'  newblock 1 {irrep}', f'    nroots {int(nroots)}',
+           f'    refs cas({int(nel)},{int(norb)}) end', '  end', 'end', '']
+    return t.replace('* xyz', '\n'.join(blk) + '* xyz', 1)
 
 
 def _btag(basis):
@@ -285,9 +365,13 @@ def stage_uv_fc_check(run, jobs=None, orca=None):
     wd.mkdir(exist_ok=True)
     maxcore, kwds = int(fc['maxcore']), str(fc.get('keywords') or '')
     eom_pts = pts[:int(fc['eom_points'])] if fc.get('eom') else []
+    mrci_pts = pts[:int(fc.get('mrci_points', 0))] if fc.get('mrci') else []
+    msp = [int(v) for v in (fc.get('mrci_space') or ctrl[:2])]
+    mbasis = str(fc.get('mrci_basis') or ctrl[2])
     run.log(f'{len(pts)} points from data/uv_ensemble.npz (model bright state S{kb}); levels '
             + ', '.join(f'({a},{c})/{d}' + (f' from {e}' if e else '') for a, c, d, e in levels) + f' [control: ({ctrl[0]},{ctrl[1]})/{ctrl[2]}]'
             + (f'; EOM-CCSD/{fc["eom_basis"]} at {len(eom_pts)} points' if eom_pts else '')
+            + (f'; MRCI+Q ({msp[0]},{msp[1]})/{mbasis} at {len(mrci_pts)} points' if mrci_pts else '')
             + f'; ORCA {exe}, {jobs} parallel')
 
     timeout = float(fc['timeout_s'])
@@ -325,8 +409,14 @@ def stage_uv_fc_check(run, jobs=None, orca=None):
                 (wd / f'{nm}.inp').write_text(eom_input(atoms, fc['eom_basis'], int(fc['eom_nroots']), maxcore,
                                                         str(fc.get('eom_keywords') or '')))
             tasks.append((i, 'eom', nm))
+        if k in mrci_pts:
+            nm = f'p{i:03d}_mrci'
+            if not (wd / f'{nm}.inp').exists():
+                (wd / f'{nm}.inp').write_text(mrci_input(atoms, spec, msp[0], msp[1], mbasis, nroots, maxcore,
+                                                         str(fc.get('mrci_keywords') or '')))
+            tasks.append((i, 'mrci', nm))
     cas_check = lambda p: parse_cas(p, nroots)
-    check = lambda t: parse_eom if t[1] == 'eom' else cas_check
+    check = lambda t: {'eom': parse_eom, 'mrci': parse_mrci}.get(t[1], cas_check)
     t0 = time.time()
     # the first point at every level first: stop early if ORCA rejects an input or the output is not understood
     first = [t for t in tasks if t[0] == 0]
@@ -335,12 +425,18 @@ def stage_uv_fc_check(run, jobs=None, orca=None):
     for i, lk, nm in first:
         r = check((i, lk, nm))(wd / f'{nm}.out')
         if r is None:
-            if lk == 'eom':
-                run.log(f'  warning: EOM-CCSD at the first point failed or was not understood ({wd / nm}.out); '
-                        'EOM skipped')
-                tasks = [t for t in tasks if t[1] != 'eom']
+            if lk in ('eom', 'mrci'):
+                what = {'eom': 'EOM-CCSD', 'mrci': 'MRCI+Q'}[lk]
+                run.log(f'  warning: {what} at the first point failed or was not understood ({wd / nm}.out); '
+                        f'{what} skipped')
+                tasks = [t for t in tasks if t[1] != lk]
                 continue
             raise SystemExit(f'{lk} at the first point failed or its output was not understood: see {wd / nm}.out')
+        if lk == 'mrci':
+            g = mrci_bright(r, kb)
+            run.log(f'  first point MRCI+Q: bright gap {g[0]:.3f} eV (MRCI {g[1]:.3f}, Pople {g[2]:.3f}; root {g[4]}, '
+                    f'f {g[3]:.3f}, {g[5]}); reference weights ' + ' '.join(f'{w:.3f}' for w in r['w0']))
+            continue
         if lk == 'eom':
             run.log(f'  first point EOM-CCSD roots (eV): ' + ', '.join(f'{e:.3f}' for e in r['roots'])
                     + (f'; table: {len(r["table"])} rows' if r['table'] else '; no absorption table found'))
@@ -383,6 +479,10 @@ def stage_uv_fc_check(run, jobs=None, orca=None):
         else:
             row['eom_gap_eV'] = row['eom_f'] = float('nan')
             row['eom_how'] = row['eom_roots_eV'] = ''
+        r = parse_mrci(wd / f'p{i:03d}_mrci.out') if k in mrci_pts else None
+        g = mrci_bright(r, kb) if r else (float('nan'),) * 4 + (-1, 'failed' if k in mrci_pts else '')
+        row['mrci_q_gap_eV'], row['mrci_gap_eV'], row['mrci_pople_gap_eV'], row['mrci_f'] = map(float, g[:4])
+        row['mrci_root'], row['mrci_how'] = int(g[4]), g[5]
         rows.append(row)
 
     Xp = X[pts]
@@ -401,6 +501,18 @@ def stage_uv_fc_check(run, jobs=None, orca=None):
         mg = np.array([r['model_gap_eV'] for r in rows])
         summary['eom'] = {'basis': fc['eom_basis'], 'gap': _stats(e), 'minus_model': _stats(e - mg),
                           'minus_control_qd': _stats(e - np.array([r[f'{ck}_qd_gap_eV'] for r in rows]))}
+    e = np.array([r['mrci_q_gap_eV'] for r in rows])
+    if np.isfinite(e).any():
+        mg = np.array([r['model_gap_eV'] for r in rows])
+        sm = {'space': msp, 'basis': mbasis, 'gap': _stats(e), 'minus_model': _stats(e - mg),
+              'minus_control_qd': _stats(e - np.array([r[f'{ck}_qd_gap_eV'] for r in rows])),
+              'no_q_minus_model': _stats(np.array([r['mrci_gap_eV'] for r in rows]) - mg),
+              'pople_minus_model': _stats(np.array([r['mrci_pople_gap_eV'] for r in rows]) - mg)}
+        same = level_name(msp[0], msp[1], mbasis)
+        if same in lkeys:                     # the reference-method effect at fixed basis and active space
+            sm['same_level_qd'] = same
+            sm['minus_same_level_qd'] = _stats(e - np.array([r[f'{same}_qd_gap_eV'] for r in rows]))
+        summary['mrci'] = sm
     band = spec_json.get('band', {})
     peak = band.get('peak_eV')
     corrected = {}
@@ -413,9 +525,13 @@ def stage_uv_fc_check(run, jobs=None, orca=None):
         if 'eom' in summary and np.isfinite(summary['eom']['minus_model']['mean']):
             m = summary['eom']['minus_model']['mean']
             corrected['eom'] = {'shift_eV': m, 'peak_eV': peak + m, 'peak_nm': EV_NM / (peak + m)}
+        if 'mrci' in summary and np.isfinite(summary['mrci']['minus_model']['mean']):
+            m = summary['mrci']['minus_model']['mean']
+            corrected['mrci_q'] = {'shift_eV': m, 'peak_eV': peak + m, 'peak_nm': EV_NM / (peak + m)}
     out = {'points': len(pts), 'bright_state_model': kb, 'coords': names, 'levels': [list(lv) for lv in levels],
            'level_keys': lkeys,
            'control': ck, 'nroots': nroots, 'eom_basis': fc['eom_basis'] if eom_pts else None,
+           'mrci': {'space': msp, 'basis': mbasis, 'points': len(mrci_pts)} if mrci_pts else None,
            'model_band': {'peak_eV': peak, 'peak_nm': band.get('peak_nm')},
            'experiment_peak_nm': spec_json.get('experiment', {}).get('peak_nm', 335.0),
            'summary': summary, 'corrected_band': corrected, 'rows': rows, 'minutes': (time.time() - t0) / 60}
@@ -435,6 +551,14 @@ def stage_uv_fc_check(run, jobs=None, orca=None):
         a = summary['eom']['minus_model']
         run.log(f'EOM-CCSD/{fc["eom_basis"]}: bright gap {summary["eom"]["gap"]["mean"]:.3f} eV; minus model '
                 f'{a["mean"]:+.3f} +- {a["sd"]:.3f} eV ({a["n"]} points)')
+    if 'mrci' in summary:
+        sm = summary['mrci']
+        a = sm['minus_model']
+        run.log(f'MRCI+Q ({msp[0]},{msp[1]})/{mbasis}: bright gap {sm["gap"]["mean"]:.3f} eV; minus model '
+                f'{a["mean"]:+.3f} +- {a["sd"]:.3f} eV ({a["n"]} points); without +Q {sm["no_q_minus_model"]["mean"]:+.3f}, '
+                f'Pople {sm["pople_minus_model"]["mean"]:+.3f}'
+                + (f'; minus QD-NEVPT2 at the same level {sm["minus_same_level_qd"]["mean"]:+.3f} +- '
+                   f'{sm["minus_same_level_qd"]["sd"]:.3f} eV' if 'minus_same_level_qd' in sm else ''))
     if peak:
         run.log(f'model band peak {peak:.3f} eV ({EV_NM / peak:.0f} nm); experiment {out["experiment_peak_nm"]:.0f} nm; '
                 'shifted by mean(level - model): ' + ', '.join(f'{k} {v["peak_nm"]:.0f} nm'
@@ -458,6 +582,10 @@ def _figure(run, rows, lkeys, names):
     if np.isfinite(e).any():
         ax[0].plot(mg, e, '^', color='k', ms=7, mfc='none', label='EOM-CCSD')
         ax[1].plot(xo, e - mg, '^', color='k', ms=7, mfc='none', label='EOM-CCSD')
+    e = np.array([r['mrci_q_gap_eV'] for r in rows])
+    if np.isfinite(e).any():
+        ax[0].plot(mg, e, 's', color='k', ms=7, mfc='none', label='MRCI+Q')
+        ax[1].plot(xo, e - mg, 's', color='k', ms=7, mfc='none', label='MRCI+Q')
     lo, hi = np.nanmin(mg) - 0.2, np.nanmax(mg) + 0.2
     ax[0].plot([lo, hi], [lo, hi], color='0.6', lw=1)
     ax[0].set(xlabel='model bright-state gap (eV)', ylabel='ab initio bright-state gap (eV)',

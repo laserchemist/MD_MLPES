@@ -469,6 +469,12 @@ def test_uv_fc_parsers_on_orca_output():
     g = UF.eom_bright(eom, 2.64)
     assert g[0] == 3.005 and g[2] == 'lowest root from the HOMO'
     assert len(r['n_occ']) == 6 and abs(sum(r['n_occ']) - 8.0) < 1e-3
+    # MRCI+Q from a real ORCA 6.1.1 run (SA4-CASSCF(8,6)/cc-pVDZ references): the MR-CI table, not the CASSCF one
+    m = UF.parse_mrci(DATA / 'orca_ch2oo_mrci.out')
+    assert m['roots'] == [0, 1, 2, 3] and abs(m['w0'][1] - 0.893) < 1e-9
+    assert abs(m['q'][1] - 3.853419) < 1e-3 and abs(m['ci'][1] - 3.954) < 2e-3 and abs(m['pople'][1] - 3.826) < 2e-3
+    g = UF.mrci_bright(m, 2)
+    assert g[4] == 1 and g[5] == 'table' and abs(g[3] - 0.1461166) < 1e-9 and abs(g[0] - 3.8534) < 1e-3
 
 
 def test_uv_fc_check_with_mock_orca(tmp_path, monkeypatch):
@@ -495,7 +501,7 @@ def test_uv_fc_check_with_mock_orca(tmp_path, monkeypatch):
     (run_dir / 'results' / 'uv_spectrum.json').write_text(json.dumps(
         {'band': {'peak_eV': 3.96, 'peak_nm': 313.0}, 'minimum': x0, 'experiment': {'peak_nm': 335.0}}))
     with open(run_dir / 'config.toml', 'a') as fh:
-        fh.write('\n[uv_fc_check]\nn_points = 6\neom_points = 2\n')
+        fh.write('\n[uv_fc_check]\nn_points = 6\neom_points = 2\nmrci = true\nmrci_points = 3\nmrci_basis = "cc-pVDZ"\n')
     monkeypatch.setenv('MOCK_ORCA_GEOM', '1')
     monkeypatch.setenv('MOCK_ORCA_UV', '1')
     monkeypatch.setenv('MOCK_ORCA_TABLE', str(tmp_path / 'empty.json'))
@@ -526,3 +532,12 @@ def test_uv_fc_check_with_mock_orca(tmp_path, monkeypatch):
     assert 'EOM-CCSD aug-cc-pVTZ' in eom and 'nroots 6' in eom and not (d / 'p002_eom.inp').exists()
     assert (run_dir / 'figures' / 'UVC1_fc_check.png').exists()
     assert len((run_dir / 'tables' / 'uv_fc_check.csv').read_text().splitlines()) == 7
+    # MRCI+Q at the first 3 points, in the control's basis: compared with the control's QD-NEVPT2
+    mr = out['summary']['mrci']
+    assert mr['gap']['n'] == 3 and mr['same_level_qd'] == 'cas86_ccpvdz'
+    assert abs(mr['gap']['mean'] - (0.2 - 0.003) * eV) < 1e-3
+    assert abs(mr['no_q_minus_model']['mean'] - mr['minus_model']['mean'] - 0.003 * eV) < 1e-3
+    assert 'mrci_q' in out['corrected_band'] and out['rows'][0]['mrci_root'] == 2 and out['rows'][4]['mrci_how'] == ''
+    mi = (d / 'p000_mrci.inp').read_text()
+    assert '%mrci' in mi and 'refs cas(8,6) end' in mi and 'PTMethod' not in mi and 'NoFrozenCore' not in mi
+    assert not (d / 'p003_mrci.inp').exists()

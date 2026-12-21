@@ -326,6 +326,11 @@ DEFAULTS = {
         'eom_points': 3,
         'eom_nroots': 6,
         'eom_keywords': '',
+        'mrci': False,              # MRCI+Q check of the reference method (SA-CASSCF in the data's space, then MRCI)
+        'mrci_basis': 'cc-pVTZ',
+        'mrci_points': 5,           # at the first mrci_points points
+        'mrci_space': [],           # [nel, norb]; empty: the data's active space
+        'mrci_keywords': '',
         'jobs': 0,                  # 0: [compute] jobs
         'maxcore': 3000,            # MB per ORCA process
         'timeout_s': 14400,

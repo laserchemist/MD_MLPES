@@ -18,6 +18,32 @@ if 'RI-MP2' in inp and 'NatOrbs' in inp:  # MP2 natural orbitals (uv_fc_check te
     open(f'{name}.mp2nat', 'w').write('mock')
     print('                             ****ORCA TERMINATED NORMALLY****')
     sys.exit(0)
+if '%mrci' in inp:                         # SA-CASSCF + MRCI (uv_fc_check tests): the ORCA 6.1 summary, final
+    # energies and MR-CI absorption table; the bright root 2 comes down 3 mEh relative to the CASSCF gap with +Q
+    eci = [x - 0.4 for x in e]
+    d1 = [-0.040, -0.040, -0.043, -0.040]
+    po = [-0.045, -0.045, -0.049, -0.045]
+    un = [-0.010] * 4
+    print('MULTI-REFERENCE/MULTI-ROOT DAVIDSON CORRECTION')
+    print('Root  W(ref)       E(MR-CI)         E(ref)       Delta-E      None  Davidson-1 Davidson-2 Siegbahn   Pople')
+    for k in range(4):
+        print(f' {k}    0.890   {eci[k]:.9f}   {e[k]:.9f}  0.400000000  0.000000 {d1[k]:.6f} -0.050000 -0.047000 {po[k]:.6f}')
+    for k in range(4):
+        print(f' Root=  {k}  E(unsel)=     {un[k]:.9f} ')
+    fin = [eci[k] + d1[k] + un[k] for k in range(4)]
+    print('TRANSITION ENERGIES')
+    print('State Mult Irrep Root Block    mEh          eV      1/cm')
+    for k in range(4):
+        dm = (fin[k] - fin[0]) * 1000
+        print(f'  {k}    1    A\'    {k}    0    {dm:.3f}      {dm * 0.0272114:.3f}   {dm * 219.4746:.1f}')
+    print('MR-CI Non Relativistic Properties')
+    print('ABSORPTION SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS')
+    for k, f in ((1, 0.001), (2, 0.12), (3, 0.0)):
+        ev = (fin[k] - fin[0]) * 27.211386
+        print(f"  0-1A' ->  {k}-1A'   {ev:.6f}   {ev * 8065.544:.1f}   {1239.84 / ev:.1f}   {f:.9f}   0.1 0.1 0.1 0.0")
+    print('CD SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS')
+    print('                             ****ORCA TERMINATED NORMALLY****')
+    sys.exit(0)
 if 'EOM-CCSD' in inp:                      # EOM-CCSD (uv_fc_check tests): three roots, the second bright
     print(' Number of Electrons    NEL             ....   24')
     for k, ev in enumerate((3.40, 3.95, 5.10)):

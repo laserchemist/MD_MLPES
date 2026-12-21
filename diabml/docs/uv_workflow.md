@@ -228,6 +228,14 @@ python -m diabml.workflow.ch2oo uv_fc_check runs/28_uv_fcw --orca /path/to/orca_
   prints the natural-orbital occupations; above 1.98 or below 0.02 means the space still missed the intended orbitals.
   Levels from MP2 orbitals carry `_mp2no` in their names, so earlier default-start outputs are not reused for them.
 * Cost: aug-cc-pVTZ NEVPT2 and EOM-CCSD dominate. `keywords` adds options to the CASSCF `!` line (e.g. RI).
+* MRCI+Q (`mrci = true`, off by default): SA-CASSCF in the data's active space (or `mrci_space`) and `mrci_basis`
+  (cc-pVTZ), then ORCA's MRCI on the same A' roots (all singles and doubles from the CAS references, frozen 1s
+  cores), at the first `mrci_points` (5). This tests the reference method rather than the basis or space. ORCA's final
+  energies include the unselected-CSF estimate and the Davidson-1 correction (`mrci_q_gap_eV`); the plain MRCI and
+  Pople-corrected gaps are stored too. When a QD-NEVPT2 level with the same space and basis was run, the json gives
+  `minus_same_level_qd`: the MRCI+Q minus QD-NEVPT2 difference at fixed basis. Run 28, point 0, cc-pVDZ: MRCI+Q
+  3.853 eV vs QD-NEVPT2 3.905 eV (-0.05 eV; Pople -0.08 eV), 66 s on one core. To keep earlier results, run it in a
+  copy of the run folder (it rewrites `results/uv_fc_check.json`); finished NEVPT2/EOM outputs are reused.
 
 ## Checks done
 

@@ -1,0 +1,206 @@
+# trimmed from a real ORCA 6.1.1 SA4-CASSCF(8,6)/cc-pVDZ + MRCI+Q run on CH2OO (uv_fc_check point p000)
+CASSCF UV, CD spectra and dipole moments
+==========================================
+
+----------------------------------------------------------------------------------------------------
+                     ABSORPTION SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS    
+----------------------------------------------------------------------------------------------------
+     Transition      Energy     Energy  Wavelength fosc(D2)      D2        DX        DY        DZ   
+                      (eV)      (cm-1)    (nm)                 (au**2)    (au)      (au)      (au)  
+----------------------------------------------------------------------------------------------------
+  0-1A' ->  1-1A'   4.286074   34569.5   289.3   0.115817284   1.10295   0.86797   0.59125  -0.00000
+  0-1A' ->  2-1A'   7.458745   60158.8   166.2   0.001745506   0.00955  -0.09557   0.02044  -0.00000
+  0-1A' ->  3-1A'  10.101522   81474.3   122.7   0.000019566   0.00008  -0.00888  -0.00053  -0.00000
+
+------------------------------------------------------------------------------------------
+                     CD SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS    
+------------------------------------------------------------------------------------------
+     Transition      Energy     Energy  Wavelength    R        MX        MY        MZ   
+                      (eV)      (cm-1)    (nm)   (1e40*cgs)   (au)      (au)      (au)  
+------------------------------------------------------------------------------------------
+  0-1A' ->  1-1A'   4.286074   34569.5   289.3   -0.00000   0.00000  -0.00000  -0.11654
+  0-1A' ->  2-1A'   7.458745   60158.8   166.2   -0.00000   0.00000  -0.00000  -0.36500
+  0-1A' ->  3-1A'  10.101522   81474.3   122.7   -0.00000   0.00000  -0.00000  -0.03295
+
+--------------
+CASSCF TIMINGS
+--------------
+
+Total time                       ...        0.0 sec
+Sum of individual times          ...        0.0 sec ( 81.0%)
+
+Calculation of AO operators
+Calculation of MO transformed quantities
+Configuration interaction steps
+   CI-setup phase                ...        0.0 sec ( 81.0%)
+Orbital improvement steps
+
+Maximum memory used throughout the entire CASSCF-calculation: 26.1 MB
+
+------------------------------------------------------------------------------
+                               ORCA MRCI
+MULTI-REFERENCE/MULTI-ROOT DAVIDSON CORRECTION
+----------------------------------------------
+
+
+Summary of multireference corrections:
+
+Root  W(ref)       E(MR-CI)         E(ref)       Delta-E      None  Davidson-1 Davidson-2 Siegbahn   Pople
+------------------------------------------------------------------------------------------------------------
+ 0    0.899   -189.055254093   -188.641481478  0.413772614  0.000000 -0.041692 -0.052215 -0.046364 -0.045080
+ 1    0.893   -188.905637884   -188.482482443  0.423155441  0.000000 -0.045390 -0.057787 -0.050844 -0.049767
+ 2    0.886   -188.793406899   -188.367771738  0.425635161  0.000000 -0.048547 -0.062895 -0.054797 -0.054020
+ 3    0.890   -188.680672095   -188.270528448  0.410143647  0.000000 -0.045151 -0.057899 -0.050736 -0.049808
+------------------------------------------------------------------------------------------------------------
+Active option = Davidson-1
+
+Impact of the correction on the energy differences relative to
+the lowest root of this block (in cm**-1)
+
+Root     None    Davidson-1 Davidson-2 Siegbahn  Pople
+---------------------------------------------------------
+ 0        0.0        0.0        0.0        0.0        0.0
+ 1        0.0     -811.5    -1222.9     -983.1    -1028.6
+ 2        0.0    -1504.5    -2343.9    -1850.9    -1962.0
+ 3        0.0     -759.1    -1247.5     -959.6    -1037.7
+---------------------------------------------------------
+
+
+Unselected CSF estimate:
+Full relaxed MR-MP2 calculation           ... 
+
+Selection will be done from 37 spatial configurations
+Selection will make use of spatial symmetry
+Selection will make use of spatial symmetry
+Selection will make use of spatial symmetry
+done
+Selected MR-MP2 energies                  ... 
+
+ Root=  0  E(unsel)=     -0.009376774 
+ Root=  1  E(unsel)=     -0.013685002 
+ Root=  2  E(unsel)=     -0.008390883 
+ Root=  3  E(unsel)=     -0.015887780 
+
+----------
+CI-RESULTS
+----------
+
+The threshold for printing is  0.30 percent
+The weights of configurations will be printed. The weights are summed over
+all CSFs that belong to a given configuration before printing
+
+STATE   0:  Energy=   -189.106323215 Eh RefWeight=  0.8992  0.00 eV      0.0 cm**-1
+      0.6943  : h---h---[002222]
+      0.0086  : h---h---[012221]
+      0.0043  : h---h---[022220]
+      0.1361  : h---h---[102122]
+      0.0159  : h---h---[102212]
+      0.0058  : h---h---[112211]
+      0.0202  : h---h---[202022]
+      0.0053  : h---h---[202112]
+STATE   1:  Energy=   -188.964712664 Eh RefWeight=  0.8927  3.85 eV  31079.9 cm**-1
+      0.1509  : h---h---[002222]
+      0.0175  : h---h---[012221]
+      0.6017  : h---h---[102122]
+      0.0886  : h---h---[102212]
+      0.0065  : h---h---[112121]
+      0.0058  : h---h---[122120]
+      0.0096  : h---h---[202022]
+      0.0031  : h---h---[202112]
+STATE   2:  Energy=   -188.850345058 Eh RefWeight=  0.8859  6.97 eV  56180.7 cm**-1
+      0.8100  : h---h---[011222]
+      0.0430  : h---h---[111122]
+      0.0039  : h---h---[121211]
+      0.0104  : h---h---[211022]
+      0.0066  : h---h---[211112]
+      0.0045  : h---h---[211202]
+      0.0037  : h---h---[001222]p16
+STATE   3:  Energy=   -188.741710990 Eh RefWeight=  0.8899  9.92 eV  80023.1 cm**-1
+      0.8229  : h---h---[111122]
+      0.0413  : h---h---[111212]
+      0.0093  : h---h---[121121]
+      0.0110  : h---h---[121211]
+      0.0039  : h---h  6[112122]
+
+-------------------
+TRANSITION ENERGIES
+-------------------
+
+The lowest energy is   -189.106323215 Eh
+
+State Mult Irrep Root Block    mEh          eV      1/cm
+  0    1    A'    0    0      0.000      0.000       0.0
+  1    1    A'    1    0    141.611      3.853   31079.9
+  2    1    A'    2    0    255.978      6.966   56180.7
+  3    1    A'    3    0    364.612      9.922   80023.1
+#
+# In case that you want to run QDPT-SOC calculation with manually adjusted diagonal 
+# energies you can copy the following part into the %mrci soc block and modify it as needed
+# (energies are given in wavenumbers relative to the lowest state).
+#
+# NOTE: It is YOUR responsibility to make sure that the CAS-CI state that you may want to dress
+#       with these energies correlates properly with the energies printed here. The order of states
+#       or even the identity of states may change with and without inclusion of dynamic correlation.
+#       In the case that dynamic correlation strongly mixes, different CAS-CI states there may not
+#        even be a proper correlation!
+#
+     EDiag[  0]    -189.106323215  # root   0 of block 0
+     EDiag[  1]    -188.964712664  # root   1 of block 0
+     EDiag[  2]    -188.850345058  # root   2 of block 0
+     EDiag[  3]    -188.741710990  # root   3 of block 0
+
+Now choosing densities with flags StateDens=3 and TransDens=1 NStates(total)=4
+State density of the lowest state in each block NStateDens= 1
+GS to excited state transition electron densities NTransDens=3
+NDens(total)=4
+All lowest density information prepared Cnt(Dens)=1
+GS to ES state electron density information prepared Cnt(Dens)=4
+
+------------------
+DENSITY GENERATION
+------------------
+
+   ... generating densities (mrci_ccpvdz.mrci.vec0) ... o.k.
+
+
+==========================================
+Transforming MR-CI Densities to AO  ... done
+==========================================
+MRCI-Population analysis: looping over 0 densities
+
+
+
+==========================================
+Storing MR-CI State Densities       ... done
+==========================================
+
+==========================================
+Storing MR-CI Transition Densities  ... done
+==========================================
+
+==========================================
+MR-CI Non Relativistic Properties
+==========================================
+
+----------------------------------------------------------------------------------------------------
+                     ABSORPTION SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS    
+----------------------------------------------------------------------------------------------------
+     Transition      Energy     Energy  Wavelength fosc(D2)      D2        DX        DY        DZ   
+                      (eV)      (cm-1)    (nm)                 (au**2)    (au)      (au)      (au)  
+----------------------------------------------------------------------------------------------------
+  0-1A' ->  1-1A'   3.853419   31079.9   321.8   0.146116600   1.54773  -1.05781  -0.65481   0.00000
+  0-1A' ->  2-1A'   6.965520   56180.7   178.0   0.000827843   0.00485  -0.06963  -0.00177  -0.00000
+  0-1A' ->  3-1A'   9.921603   80023.1   125.0   0.000018121   0.00007   0.00829  -0.00242   0.00000
+
+------------------------------------------------------------------------------------------
+                     CD SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS    
+------------------------------------------------------------------------------------------
+     Transition      Energy     Energy  Wavelength    R        MX        MY        MZ   
+                      (eV)      (cm-1)    (nm)   (1e40*cgs)   (au)      (au)      (au)  
+------------------------------------------------------------------------------------------
+  0-1A' ->  1-1A'   3.853419   31079.9   321.8   -0.00000  -0.00000   0.00000   0.14660
+  0-1A' ->  2-1A'   6.965520   56180.7   178.0   -0.00000   0.00000  -0.00000  -0.33363
+  0-1A' ->  3-1A'   9.921603   80023.1   125.0   -0.00000  -0.00000   0.00000   0.01983
+
+Maximum memory used throughout the entire MRCI-calculation: 82.6 MB
+                             ****ORCA TERMINATED NORMALLY****
