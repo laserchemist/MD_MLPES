@@ -1,0 +1,12 @@
+<section id="ir-uv">
+<p class="eyebrow">Potential energy surface · the link to the IR work</p>
+<h2>Ground-state refinement from the infrared work</h2>
+<div class="cols" style="gap:56px">
+<div class="card in" style="--i:0;flex:1"><p class="tag">1 · IR benchmark</p><p class="big">6.0 cm⁻¹</p><p>Mean error of the vibrational fundamentals (VCI) on a 9-D CCSD(T) well, against 6.5 cm⁻¹ for the best earlier surface (Li et al. 2014).</p></div>
+<div class="card o in" style="--i:1;flex:1"><p class="tag">2 · What it revealed</p><p class="big">0.03–0.07 eV</p><p>The diabatic model’s S₀ bend was off by this much near the minimum (C–O–O 110–113°), which distorts the sampled ground-state vibrations.</p></div>
+<div class="card d in" style="--i:2;flex:1"><p class="tag">3 · The refit</p><p class="big">33 → 17 meV</p><p>Extra training weight on the well and the Franck–Condon region cut the bend error in half and fixed the S₁ slope along C–O (−1.32 vs NEVPT2 −1.29 eV/Å).</p></div>
+</div>
+<div class="panel" style="margin-top:44px"><p><b style="color:var(--dark)">Payoff in the UV:</b> after the refit, the simulated anisotropy β dropped from 1.4–1.6 to 0.90–1.20, close to the measured 0.93. Better ground-state physics changed an excited-state observable.</p></div>
+<p class="foot">Runs 23 (production), 26–28 (exit-channel grid, FC-weighted refit, UV rerun) and 31 (9-D CCSD(T) well); project results.</p>
+<aside>This is the story that connects the two halves of the project. The IR spectrum is a sensitive test of the ground-state well. Where the multireference surface disagreed with the well, we refit, and the UV anisotropy improved. The two spectroscopies test the same surface from different sides.</aside>
+</section>

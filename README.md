@@ -2,6 +2,8 @@
 
 A Python framework for training and running ML-accelerated molecular dynamics using quantum chemistry (PSI4) as the reference method. Targets the **CH₂OO Criegee intermediate** at B3LYP/6-31G* but is easily extended to other molecules.
 
+**Slide shows and documentation:** https://laserchemist.github.io/MD_MLPES/
+
 ---
 
 ## Overview

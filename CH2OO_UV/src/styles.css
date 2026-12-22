@@ -1,0 +1,131 @@
+:root {
+  --chrome: #0e172b;
+  --chrome-2: #14213d;
+  --line: #33425f;
+  --text: #f7f6f1;
+  --muted: #afc0d6;
+  --copper: #e9a15f;
+  --sand: #e9a15f;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: var(--chrome);
+  color: var(--text);
+  font-family: 'Inter', Arial, sans-serif;
+  overflow: hidden;
+}
+
+.app { height: 100%; display: flex; flex-direction: column; }
+.viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.stage {
+  flex: 1; min-height: 0; position: relative;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px;
+}
+.hit {
+  position: absolute; top: 0; bottom: 0; width: 18%;
+  background: transparent; border: 0; cursor: pointer;
+}
+.hit:disabled { cursor: default; }
+.hit.prev { left: 0; }
+.hit.next { right: 0; }
+.hit:focus-visible { outline: 2px solid var(--copper); outline-offset: -4px; }
+
+/* ---------- slide rendering (the deck's HTML subset) ---------- */
+.frame { position: relative; overflow: hidden; flex: none; }
+.frame.current { box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45); }
+.slide-html { width: 1920px; height: 1080px; transform-origin: 0 0; }
+/* the deck's sizes exclude padding and borders, as in plain CSS */
+.slide-html *, .slide-html *::before, .slide-html *::after { box-sizing: content-box; }
+.slide-html th, .slide-html td { box-sizing: border-box; }
+.slide-html .orb > :not(.ds) { flex-shrink: 0; }
+#bandnow .foot { bottom: 48px !important; }   /* two-line footnote, clear of the last bar */
+.slide-html iframe { border: 0; pointer-events: none; }  /* clicks and keys stay with the viewer */
+.slide-html section {
+  width: 1920px; height: 1080px; position: relative; overflow: hidden;
+}
+.slide-html h1, .slide-html h2, .slide-html h3, .slide-html p, .slide-html ul, .slide-html table { margin: 0; }
+.slide-html li + li { margin-top: 0; }
+.slide-html img { display: block; flex: none; }
+.slide-html div { min-width: 0; }
+.slide-html table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.slide-html th, .slide-html td {
+  border-bottom: 1px solid #cfcabd; padding: 0.35em 0.6em; vertical-align: middle; text-align: left;
+}
+.slide-html th { border-bottom: 2px solid #8b93a0; }
+.slide-html a { text-underline-offset: 4px; }
+.slide-html x-shape { display: block; flex: none; }
+.slide-html x-shape[kind='arrow-right'] {
+  clip-path: polygon(0 30%, 60% 30%, 60% 0, 100% 50%, 60% 100%, 60% 70%, 0 70%);
+}
+.slide-html x-shape[kind='arrow-up'] {
+  clip-path: polygon(30% 100%, 30% 40%, 0 40%, 50% 0, 100% 40%, 70% 40%, 70% 100%);
+}
+/* thumbnails and printed pages show the finished slide, not its entrance animation */
+.thumb .slide-html *, .print-deck .slide-html * { animation: none !important; }
+.slide-html aside { display: none; }
+
+/* ---------- notes ---------- */
+.notes {
+  flex: none; max-height: 30vh; overflow: auto;
+  margin: 0 16px 8px; padding: 14px 20px;
+  background: var(--chrome-2); border-left: 4px solid var(--copper); border-radius: 4px;
+  font-size: 17px; line-height: 1.5;
+}
+.notes p { margin: 0; }
+.notes-label {
+  color: var(--sand); font-size: 13px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 6px !important;
+}
+
+/* ---------- toolbar ---------- */
+.toolbar { flex: none; background: var(--chrome-2); border-top: 1px solid var(--line); }
+.progress { position: relative; height: 4px; background: var(--line); }
+.progress > div { height: 100%; background: var(--copper); transition: width 0.2s; }
+.progress .tick { position: absolute; top: 0; width: 2px; height: 4px; background: var(--sand); }
+.controls { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 15px; }
+.controls button {
+  background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 4px;
+  padding: 5px 12px; font: inherit; cursor: pointer;
+}
+.controls button:hover:not(:disabled) { border-color: var(--copper); }
+.controls button:disabled { opacity: 0.35; cursor: default; }
+.controls button.on { background: var(--copper); border-color: var(--copper); color: #0e172b; }
+.counter { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; color: var(--sand); }
+.where { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45vw; }
+.spacer { flex: 1; }
+
+@media (max-width: 720px) {
+  .where { display: none; }
+  .controls { flex-wrap: wrap; }
+}
+
+/* ---------- overview ---------- */
+.overview {
+  position: fixed; inset: 0; background: #0e172b; overflow: auto; padding: 24px 28px 40px; z-index: 10;
+}
+.overview-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.overview-head h1 { font-family: 'Fira Sans', Arial, sans-serif; font-weight: 600; font-size: 28px; margin: 0; }
+.overview-head button {
+  background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 6px 14px; font: inherit; cursor: pointer;
+}
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; }
+.thumb {
+  background: transparent; border: 2px solid transparent; border-radius: 4px; padding: 4px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; color: var(--text); font: inherit; text-align: left;
+}
+.thumb:hover, .thumb.active { border-color: var(--copper); }
+.thumb .frame { pointer-events: none; }
+.thumb-label { font-size: 14px; color: var(--muted); }
+
+/* ---------- printing: one slide per page ---------- */
+.print-deck { display: none; }
+@media print {
+  @page { size: 1920px 1080px; margin: 0; }
+  html, body, #root { height: auto; overflow: visible; background: #fff; }
+  .viewer, .toolbar, .overview { display: none !important; }
+  .print-deck { display: block; }
+  .print-page { break-after: page; page-break-after: always; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

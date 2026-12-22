@@ -1,0 +1,15 @@
+# GitHub Pages settings. GitHub limits a Pages site to 1 GB, and publishing everything in this
+# repository exceeds that, so run data and scratch files are left out of the site. They stay in
+# the repository. Slide shows and documentation are published as before.
+# In these patterns * also matches "/".
+title: MD_MLPES
+theme: jekyll-theme-primer
+exclude:
+  - outputs/*/*            # run folders; files at the top level of outputs/ stay published
+  - outputs/*.log
+  - logs/
+  - md_output/
+  - temp_traj_*
+  - psi.*.clean
+  - "*.model"
+  - "*/node_modules"

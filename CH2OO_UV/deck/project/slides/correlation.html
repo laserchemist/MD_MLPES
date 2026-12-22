@@ -1,0 +1,15 @@
+<section id="correlation">
+<p class="eyebrow">Electronic structure · static and dynamic correlation</p>
+<h2>Static correlation from CASSCF, dynamic correlation from NEVPT2</h2>
+<p class="lead">Static correlation is the near-degeneracy that the active space captures. Dynamic correlation is electrons avoiding each other everywhere, which needs the hundreds of orbitals outside the box. NEVPT2 adds it by second-order perturbation theory on top of CASSCF.</p>
+<table class="tbl">
+<tr><th style="width:40%">Bright-state vertical excitation at equilibrium</th><th>Energy (eV)</th><th>Wavelength (nm)</th><th>Oscillator strength f</th></tr>
+<tr><td>SA4-CASSCF(8,6)</td><td>4.29</td><td>289</td><td>0.115</td></tr>
+<tr><td>SC-NEVPT2 (each state corrected alone)</td><td>3.87</td><td>320</td><td>0.104</td></tr>
+<tr><td>QD-NEVPT2 (corrected states may mix)</td><td>3.90</td><td>318</td><td>0.106</td></tr>
+<tr><td style="font-weight:600;color:var(--orange)">Experiment, band peak</td><td style="font-weight:600;color:var(--orange)">3.70</td><td style="font-weight:600;color:var(--orange)">335</td><td style="font-weight:600;color:var(--orange)">≈ 0.10 (integrated band)</td></tr>
+</table>
+<p class="note" style="margin-top:32px">Dynamic correlation lowers the bright state by 0.4 eV because the ionic, zwitterion-like S₁ is stabilised more than S₀. The remaining ~0.2 eV is what the next part of the talk is about.</p>
+<p class="foot">ORCA 6.1, cc-pVDZ, one geometry (project test output). A band peak is not exactly a vertical energy; the full comparison uses the simulated band.</p>
+<aside>Point out that CASSCF alone is off by more than half an eV, which is typical: CASSCF is for qualitative correctness, perturbation theory for numbers. SC means strongly contracted, the standard NEVPT2. QD means quasi-degenerate: it lets the corrected states mix, which matters when two states come close.</aside>
+</section>

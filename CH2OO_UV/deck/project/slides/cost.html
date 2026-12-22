@@ -1,0 +1,19 @@
+<section id="cost">
+<p class="eyebrow">Part 4 · what it costs</p>
+<h2>Computational cost of building and using the surface</h2>
+<table class="tbl" style="margin-top:28px;font-size:24px">
+<tr><th style="width:21%;padding:0.22em 0.6em">Step</th><th style="width:31%">Method · code</th><th style="width:11%;text-align:right">Jobs</th><th style="width:12%;text-align:right">Per job</th><th style="width:7%;text-align:right">Cores</th><th style="width:9%;text-align:right">Wall</th><th style="text-align:right">CPU-h</th></tr>
+<tr><td>Reference energies</td><td>CASSCF(8,6)+NEVPT2/DZ · ORCA</td><td>1,470 ×3</td><td>12 s</td><td>6</td><td>42 min*</td><td>≈15</td></tr>
+<tr><td>Transition dipoles</td><td>CASSCF(8,6)/DZ · PySCF</td><td>1,467</td><td>1.5 s</td><td>4</td><td>21 min</td><td>0.6</td></tr>
+<tr><td>IR well</td><td>CCSD(T)/aug-cc-pVDZ · ORCA</td><td>3,163</td><td>13 s</td><td>8</td><td>84 min</td><td>11</td></tr>
+<tr><td>Network + dipole fit</td><td>diabatic NN · PyTorch CPU</td><td>2 fits</td><td>—</td><td>CPU</td><td>22–50 min</td><td>&lt;1</td></tr>
+<tr><td>UV band</td><td>Wigner 5,000 · PIMD check</td><td>1</td><td>—</td><td>1</td><td>1 min</td><td>≈0</td></tr>
+<tr style="font-weight:600;color:var(--dark)"><td>Surface hopping</td><td>FSSH on the network · diabml</td><td>6,300</td><td>0.9 s</td><td>6</td><td>18 min</td><td>1.8</td></tr>
+<tr><td>FC check (8,6)</td><td>DZ / TZ / aug-TZ · ORCA</td><td>20 ×3</td><td>12 / 64 / 225 s</td><td>6</td><td>≈50 min</td><td>1.7</td></tr>
+<tr><td>FC check (12,10)</td><td>DZ / TZ from MP2 NOs · ORCA</td><td>20 ×2</td><td>370 / 880 s</td><td>6</td><td>≈70 min</td><td>6.9</td></tr>
+<tr><td>FC check EOM</td><td>EOM-CCSD/aug-cc-pVTZ · ORCA</td><td>3</td><td>610 s</td><td>3</td><td>12 min</td><td>0.5</td></tr>
+</table>
+<p class="note" style="margin-top:32px;max-width:1664px;font-size:28px"><b style="color:var(--orange)">On the fly instead:</b> the same 6,300 trajectories need ≈2 million CASSCF+NEVPT2 steps: ≥6,500 CPU-h, over 3,500× the network’s 1.8.</p>
+<p class="foot">MacBook Pro, Apple M5 Pro (18 cores, 48 GB; details next slide). ORCA 6.1.1 arm64, 1 core per job; “Cores” = jobs at once. DZ/TZ = cc-pVDZ/cc-pVTZ. *One 400-point round.</p>
+<aside>Medians from the ORCA outputs and diabml logs. Clock speeds and bandwidth are published figures (Notebookcheck, Apple), not measured; macOS does not report them. With 18 cores, 6 parallel single-core jobs use a third of the CPU, so these wall times have room to shrink. The cloud comparison used the same PySCF 2.15 and OpenBLAS on Linux, one thread, on both machines. On the Mac it ran inside a Linux VM with generic Arm OpenBLAS kernels (Neoverse N1), which do not use the M5 matrix units that Apple Accelerate can use; the Xeon kernels use AVX-512. So the Xeon wins by 1.3× on CASSCF and 3× on raw matrix multiply here, but native macOS ORCA was not timed on the Xeon (ORCA is not installed in the cloud), and the Mac has 18 cores against the cloud VM’s 4. Read the cost in two halves. Making the surface (the ab initio points) is where the CPU goes: about 15 CPU-hours for the excited-state references, built over several active-learning rounds, and 11 for the CCSD(T) ground-state well. Using the surface is nearly free: the whole surface-hopping study at nine wavelengths takes 18 minutes. Running the same dynamics directly with CASSCF/NEVPT2 would take about 315 steps of 0.2 fs per trajectory, each needing energies, gradients and couplings at 12 s or more, so thousands of CPU-hours. The FC-check rows show how fast cost climbs with basis and active space: (8,6)/cc-pVDZ to (12,10)/cc-pVTZ multiplies the time per point by about 70.</aside>
+</section>

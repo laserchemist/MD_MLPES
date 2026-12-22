@@ -1,0 +1,64 @@
+<section id="fssh-anim">
+<p class="eyebrow">Part 3 · surface hopping, example trajectories</p>
+<h2>Two surface-hopping trajectories at 389 nm</h2>
+<x-embed style="position:absolute;left:128px;top:300px;width:1664px;height:620px"><!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#F7F6F1;overflow:hidden}canvas{display:block}</style></head><body><canvas id="c"></canvas><script>
+const D={"T":[{"l":"Trajectory A: hops S₁→S₀→S₁","t":[0.0,2.0,4.0,6.0,8.0,10.0,12.0,14.0,16.0,18.0,20.0,22.0,24.0,26.0,28.0,30.0,32.0,34.0,36.0,38.0,40.0,42.0,44.0,46.0,48.0,50.0,52.0,54.0,56.0,58.0,60.0],"s":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1],"E":[[-2.04,1.39,4.38,7.35],[-2.03,1.41,4.7,7.52],[-1.93,1.23,4.5,7.13],[-1.73,0.98,3.89,6.35],[-1.46,0.83,3.13,5.54],[-1.12,0.77,2.49,4.85],[-0.8,0.68,2.0,4.2],[-0.61,0.51,1.56,3.47],[-0.63,0.39,1.17,2.79],[-0.66,0.52,1.01,2.23],[-0.49,0.59,1.19,1.8],[-0.32,0.49,1.3,1.79],[-0.27,0.29,1.04,2.07],[-0.19,0.17,0.89,2.31],[0.01,0.15,0.9,2.47],[0.09,0.13,0.86,2.43],[0.04,0.15,0.72,2.2],[0.02,0.18,0.57,1.92],[0.09,0.31,0.54,1.78],[0.19,0.45,0.59,1.73],[0.2,0.42,0.55,1.65],[0.11,0.29,0.42,1.64],[0.01,0.14,0.3,1.75],[0.02,0.11,0.29,2.04],[0.18,0.22,0.42,2.39],[0.23,0.25,0.42,2.44],[0.15,0.17,0.31,2.18],[0.11,0.13,0.24,1.85],[0.11,0.13,0.22,1.57],[0.18,0.21,0.29,1.46],[0.21,0.24,0.31,1.43]],"r":[1.4,1.38,1.4,1.44,1.5,1.57,1.64,1.71,1.79,1.87,1.94,2.02,2.11,2.21,2.32,2.43,2.54,2.66,2.77,2.88,2.99,3.09,3.17,3.26,3.35,3.45,3.55,3.67,3.78,3.89,4.0],"h":[[30.0,1,0],[50.8,0,1]],"k":7935},{"l":"Trajectory B: one hop, S₁→S₀","t":[0.0,2.0,4.0,6.0,8.0,10.0,12.0,14.0,16.0,18.0,20.0,22.0,24.0,26.0,28.0,30.0,32.0,34.0,36.0,38.0,40.0,42.0,44.0,46.0,48.0,50.0,52.0,54.0,56.0],"s":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0],"E":[[-2.04,1.45,4.37,7.62],[-1.95,1.21,3.48,6.78],[-1.78,0.95,2.57,5.74],[-1.48,0.75,1.95,4.76],[-0.98,0.63,1.69,3.91],[-0.34,0.66,1.71,3.29],[0.14,0.71,1.73,2.81],[0.3,0.64,1.6,2.34],[0.15,0.64,1.34,1.85],[-0.07,0.62,1.13,1.39],[-0.22,0.26,0.82,1.41],[-0.28,0.08,0.57,2.0],[-0.11,0.17,0.67,2.59],[0.07,0.23,0.74,2.8],[0.13,0.22,0.67,2.59],[0.1,0.14,0.5,2.1],[0.2,0.27,0.53,1.78],[0.43,0.54,0.71,1.73],[0.46,0.56,0.7,1.63],[0.27,0.35,0.47,1.49],[0.04,0.12,0.25,1.51],[0.0,0.09,0.24,1.85],[0.31,0.38,0.54,2.46],[0.48,0.54,0.69,2.69],[0.41,0.45,0.57,2.4],[0.32,0.36,0.46,1.99],[0.23,0.26,0.34,1.61],[0.35,0.38,0.45,1.56],[0.45,0.47,0.53,1.59]],"r":[1.39,1.44,1.51,1.58,1.65,1.74,1.82,1.92,2.01,2.09,2.17,2.26,2.35,2.44,2.54,2.64,2.75,2.85,2.96,3.06,3.15,3.25,3.34,3.43,3.53,3.63,3.73,3.83,3.92],"h":[[32.2,1,0]],"k":6565}],"P":{"t":[0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78,80,82,84,86,88,90,92,94,96,98,100,102,104,106,108,110,112,114,116,118,120],"p":[[0.0,1.0,0.0],[0.0,1.0,0.0],[0.0,1.0,0.0],[0.0,1.0,0.0],[0.0,1.0,0.0],[0.0,1.0,0.0],[0.0,1.0,0.0],[0.01,0.99,0.0],[0.02,0.98,0.0],[0.05,0.95,0.0],[0.1,0.9,0.0],[0.11,0.88,0.01],[0.11,0.88,0.01],[0.12,0.87,0.01],[0.15,0.84,0.01],[0.21,0.78,0.01],[0.37,0.62,0.01],[0.55,0.44,0.01],[0.67,0.31,0.01],[0.73,0.25,0.02],[0.74,0.23,0.02],[0.73,0.24,0.03],[0.72,0.24,0.04],[0.71,0.25,0.04],[0.65,0.31,0.04],[0.6,0.36,0.04],[0.52,0.44,0.05],[0.44,0.5,0.06],[0.4,0.53,0.07],[0.37,0.56,0.07],[0.32,0.6,0.08],[0.3,0.6,0.1],[0.31,0.6,0.1],[0.31,0.59,0.1],[0.3,0.6,0.1],[0.3,0.59,0.1],[0.31,0.59,0.1],[0.3,0.6,0.1],[0.3,0.6,0.1],[0.31,0.6,0.09],[0.31,0.59,0.1],[0.31,0.6,0.1],[0.3,0.6,0.1],[0.3,0.6,0.1],[0.29,0.6,0.1],[0.3,0.6,0.1],[0.3,0.6,0.1],[0.29,0.6,0.1],[0.29,0.6,0.1],[0.3,0.6,0.1],[0.3,0.61,0.1],[0.3,0.6,0.1],[0.3,0.6,0.1],[0.29,0.6,0.1],[0.29,0.61,0.1],[0.29,0.61,0.1],[0.3,0.61,0.1],[0.3,0.6,0.1],[0.31,0.6,0.09],[0.3,0.61,0.09],[0.3,0.61,0.09]],"d":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.01,0.01,0.03,0.05,0.12,0.2,0.28,0.39,0.53,0.65,0.73,0.8,0.84,0.86,0.88,0.89,0.89,0.89,0.89,0.9,0.91,0.91,0.92,0.92,0.93,0.93,0.93,0.94,0.94,0.94,0.94,0.95,0.95,0.95,0.96,0.96,0.96]},"tm":62,"tk":[0,20,40,60],"pm":120,"pk":[0,40,80,120],"dur":7000};
+const W=1664,H=620,C=document.getElementById('c'),X=C.getContext('2d'),dpr=window.devicePixelRatio||1;
+C.width=W*dpr;C.height=H*dpr;C.style.width=W+'px';C.style.height=H+'px';X.scale(dpr,dpr);
+const SC=['#2F6DB5','#C2611A','#2E9A6B','#8A93A3'],INK='#14213D',MU='#5D6778',F='Inter,Arial,sans-serif';
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+function lerp(a,b,u){return a+(b-a)*u}
+function at(tr,t){const ts=tr.t;let i=0;while(i<ts.length-2&&ts[i+1]<=t)i++;const u=Math.max(0,Math.min(1,(t-ts[i])/(ts[i+1]-ts[i]||1)));
+ return {r:lerp(tr.r[i],tr.r[i+1],u),E:tr.E[i].map((e,k)=>lerp(e,tr.E[i+1][k],u)),s:stateAt(tr,t)}}
+function stateAt(tr,t){let s=1;for(const h of tr.h)if(t>=h[0])s=h[2];return s}
+function txt(s,x,y,sz,col,al,wt){X.font=(wt||400)+' '+sz+'px '+F;X.fillStyle=col;X.textAlign=al||'left';X.fillText(s,x,y)}
+function axes(x0,y0,w,h,xl,yl){X.strokeStyle=MU;X.lineWidth=2;X.beginPath();X.moveTo(x0,y0);X.lineTo(x0,y0+h);X.lineTo(x0+w,y0+h);X.stroke();
+ txt(xl,x0+w,y0+h+62,24,MU,'right');X.save();X.translate(x0-50,y0+h/2);X.rotate(-Math.PI/2);txt(yl,0,0,24,MU,'center');X.restore()}
+function atom(x,y,r,fill,ring){X.beginPath();X.arc(x,y,r,0,7);X.fillStyle=fill;X.fill();if(ring){X.lineWidth=4;X.strokeStyle=ring;X.stroke()}}
+function draw(ti,t,flash){const tr=D.T[ti],a=at(tr,Math.min(t,tr.t[tr.t.length-1])),col=SC[a.s];
+ X.clearRect(0,0,W,H);
+ // panel 1: molecule
+ txt(tr.l,0,30,26,INK,'left',600);
+ const ox=170,oy=400,s=72; // O1 at origin; C to the left; O2 along 118 deg
+ const C0=[ox-1.27*s,oy],ang=(180-118)*Math.PI/180,O2=[ox+a.r*s*Math.cos(ang),oy-a.r*s*Math.sin(ang)];
+ X.strokeStyle='#9AA3B2';X.lineWidth=6;X.beginPath();X.moveTo(C0[0],C0[1]);X.lineTo(ox,oy);X.stroke();
+ for(const sg of[1,-1]){const hx=C0[0]-0.6*s,hy=oy+sg*0.9*s;X.beginPath();X.moveTo(C0[0],C0[1]);X.lineTo(hx,hy);X.stroke();atom(hx,hy,14,'#E4E1D8','#9AA3B2')}
+ if(a.r<1.9){X.strokeStyle=col;X.setLineDash([]);}else{X.strokeStyle='#C9C4B6';X.setLineDash([6,8])}
+ X.lineWidth=6;X.beginPath();X.moveTo(ox,oy);X.lineTo(O2[0],O2[1]);X.stroke();X.setLineDash([]);
+ atom(C0[0],C0[1],22,'#4A5568');atom(ox,oy,24,'#D9534F');
+ if(flash>0){X.globalAlpha=flash;atom(O2[0],O2[1],52,'rgba(0,0,0,0)',col);X.globalAlpha=1}
+ atom(O2[0],O2[1],26,col,INK);
+ txt('O–O '+a.r.toFixed(2)+' Å',0,560,26,INK,'left',600);
+ txt('on S'+a.s,0,598,26,col,'left',600);txt('t = '+t.toFixed(0)+' fs',230,598,26,MU);
+ // panel 2: this trajectory's four adiabatic energies
+ const ex=560,ey=60,ew=430,eh=440,tmax=D.tm,emin=-2.2,emax=2.8,TX=v=>ex+v/tmax*ew,EY=v=>ey+eh-(Math.max(emin,Math.min(emax,v))-emin)/(emax-emin)*eh;
+ txt('This molecule: energy of each state',ex-40,30,26,INK,'left',600);axes(ex,ey,ew,eh,'time (fs)','energy (eV)');
+ for(const v of[-2,-1,0,1,2])txt(v,ex-10,EY(v)+8,24,MU,'right');for(const v of D.tk)txt(v,TX(v),ey+eh+30,24,MU,'center');
+ const n=tr.t.length;for(let k=3;k>=0;k--){X.strokeStyle=SC[k];X.globalAlpha=0.45;X.lineWidth=3;X.beginPath();for(let i=0;i<n;i++){const p=[TX(tr.t[i]),EY(tr.E[i][k])];i?X.lineTo(...p):X.moveTo(...p)}X.stroke()}
+ X.globalAlpha=1;X.lineWidth=5;X.beginPath();for(let i=0;i<n&&tr.t[i]<=t;i++){const s2=stateAt(tr,tr.t[i]);const p=[TX(tr.t[i]),EY(tr.E[i][s2])];i?X.lineTo(...p):X.moveTo(...p)}X.strokeStyle=INK;X.stroke();
+ for(const h of tr.h)if(h[0]<=t){X.strokeStyle=MU;X.setLineDash([4,6]);X.lineWidth=2;X.beginPath();X.moveTo(TX(h[0]),ey);X.lineTo(TX(h[0]),ey+eh);X.stroke();X.setLineDash([]);txt('hop S'+h[1]+'→S'+h[2],TX(h[0])+6,ey+28+30*tr.h.indexOf(h),24,MU)}
+ if(t<=tr.t[n-1])atom(TX(t),EY(a.E[a.s]),12,col,INK);
+ for(let k=0;k<4;k++)txt('S'+k,ex+ew+10,EY(tr.E[n-1][k])+(k==3?0:[30,6,-14][k]),24,SC[k],'left',600);
+ // panel 3: all 700 trajectories
+ const px=1150,py=60,pw=470,ph=440,PT=v=>px+v/D.pm*pw,PY=v=>py+ph-v*ph;
+ txt('All 700 at 389 nm: share on each state',px-40,30,26,INK,'left',600);axes(px,py,pw,ph,'time (fs)','fraction');
+ for(const v of[0,0.5,1])txt(v,px-10,PY(v)+8,24,MU,'right');for(const v of D.pk)txt(v,PT(v),py+ph+30,24,MU,'center');
+ const P=D.P;for(let k=0;k<3;k++){X.strokeStyle=SC[k];X.lineWidth=4;X.beginPath();P.t.forEach((v,i)=>{const p=[PT(v),PY(P.p[i][k])];i?X.lineTo(...p):X.moveTo(...p)});X.stroke()}
+ X.strokeStyle=INK;X.setLineDash([8,7]);X.lineWidth=3;X.beginPath();P.t.forEach((v,i)=>{const p=[PT(v),PY(P.d[i])];i?X.lineTo(...p):X.moveTo(...p)});X.stroke();X.setLineDash([]);
+ txt('S₁',PT(10),PY(1)+32,24,SC[1],'left',600);txt('S₀',PT(D.pm*0.63),PY(0.3)-12,24,SC[0],'left',600);txt('S₂',PT(D.pm*0.63),PY(0.1)-12,24,SC[2],'left',600);txt('dissociated',PT(D.pm-2),PY(0.96)+52,24,INK,'right',600);
+ const tc=Math.min(t,D.pm);X.strokeStyle=MU;X.lineWidth=2;X.beginPath();X.moveTo(PT(tc),py);X.lineTo(PT(tc),py+ph);X.stroke();
+ let j=Math.min(P.t.length-1,Math.round(tc/2));const glow=0.5+0.5*Math.sin(t*0.5);
+ X.globalAlpha=0.35+0.4*glow;atom(PT(tc),PY(P.p[j][a.s]),22,col);X.globalAlpha=1;atom(PT(tc),PY(P.p[j][a.s]),11,col,INK);
+ txt('Lit dot: this molecule within the 700.',px-40,py+ph+104,24,MU);
+ txt(t>=tr.t[n-1]?'Products: H₂CO + O(¹D), recoil '+tr.k.toLocaleString('en-US')+' cm⁻¹':'',ex-40,py+ph+104,24,INK,'left',600)}
+let ti=0,t0=performance.now(),last=-1,fl=0;const DUR=D.dur,HOLD=2200;
+function frame(now){if(RM.matches){draw(0,D.tm,0);requestAnimationFrame(frame);return}
+ const tr=D.T[ti],el=now-t0,T=tr.t[tr.t.length-1]+4,t=Math.min(T,el/DUR*T);
+ const s=stateAt(tr,t);if(s!==last&&last>=0)fl=1;last=s;fl=Math.max(0,fl-0.025);draw(ti,t,fl);
+ if(el>DUR+HOLD){ti=(ti+1)%D.T.length;t0=now;last=-1}requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script></body></html>
+</x-embed>
+<p class="foot">Real run-28 trajectories: O–O distance, state, energies and hops are from the simulation; CH₂O is drawn at its equilibrium shape. Colour = the state the molecule is on (S₀ blue, S₁ orange, S₂ green).</p>
+<aside>Each trajectory moves its nuclei on one electronic state at a time, the coloured one, while carrying quantum amplitudes for all four. When two states come close, the amplitude leaks and the molecule may hop: watch the colour flip and the ring flash. Molecule A hops S₁→S₀ at 30 fs and back to S₁ at 51 fs; molecule B hops once at 32 fs and stays on S₀. The middle panel shows why: as O–O stretches, S₀ and S₁ fall together. The right panel is the whole ensemble of 700; the lit dot shows where this molecule sits in it. About 70% are on S₀ at 40 fs, then the population settles near 30/60/10 as the states separate into three components of O(¹D).</aside>
+</section>

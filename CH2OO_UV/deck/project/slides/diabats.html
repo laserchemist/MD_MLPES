@@ -1,0 +1,16 @@
+<section id="diabats">
+<p class="eyebrow">Potential energy surface · the five diabats</p>
+<h2>The five diabatic states and their dissociation products</h2>
+<table class="tbl" style="margin-top:44px">
+<tr><th style="width:24%">Diabat</th><th style="width:38%">Picture</th><th style="width:20%">Goes to</th><th>Share of bright S₁ at the FC geometry</th></tr>
+<tr><td><b>O(¹D) a, b, c</b></td><td>H₂CO next to an O atom with an empty in-plane p orbital (three orientations)</td><td>H₂CO + O(¹D)</td><td>35 % (together)</td></tr>
+<tr><td><b>Biradical</b></td><td>Triplet H₂CO and triplet O, spins paired to a singlet</td><td>H₂CO(T₁) + O(³P)</td><td>26 %</td></tr>
+<tr><td><b>Zwitterion</b></td><td>H₂CO⁺ and O⁻: the ionic, charge-separated structure</td><td>an ion pair (high in energy)</td><td>36 %</td></tr>
+</table>
+<div class="cols" style="margin-top:40px;gap:48px">
+<div class="panel" style="flex:1"><p><b style="color:var(--dark)">Why “framed”:</b> the asymptotes are fixed by physics, so the network only learns how the structures change and couple near the molecule. That makes the surface behave sensibly far from the data.</p></div>
+<div class="panel" style="flex:1"><p><b style="color:var(--dark)">A caution we found:</b> the zwitterion’s one-third share is the same in every trained model; the split between O(¹D) and biradical changes from seed to seed. Energies alone do not pin it down.</p></div>
+</div>
+<p class="foot">Weights: run-28 model (FC-weighted refit), eigenvector of S₁ at the ground-state minimum.</p>
+<aside>The bright state is mixed: about one third ionic, the rest shared between the O(1D) and biradical structures. The ionic part explains why dynamic correlation lowers it so much. The seed-to-seed variation is an honest limitation: transition dipoles or charges would help fix the mixing.</aside>
+</section>

@@ -1,0 +1,21 @@
+{
+  "name": "ch2oo-uv-talk",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "UV photodissociation of CH2OO on a diabatic neural-network surface (slide viewer)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "sync": "python3 tools/sync_slides.py"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.7.0",
+    "vite": "^6.4.4"
+  }
+}

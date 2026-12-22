@@ -1,0 +1,15 @@
+<section id="results">
+<p class="eyebrow">Part 3 · simulation against experiment</p>
+<h2>Band shape, intensity and anisotropy agree with experiment; band position and TKER do not</h2>
+<table class="tbl" style="margin-top:48px">
+<tr><th style="width:30%">Observable</th><th style="width:22%">Model (run 28)</th><th style="width:22%">Experiment</th><th>Verdict</th></tr>
+<tr><td>Oscillator strength of the band</td><td>0.098</td><td>0.097</td><td style="color:var(--blue);font-weight:600">Agrees</td></tr>
+<tr><td>Band width (FWHM)</td><td>0.77 eV</td><td>0.85 eV</td><td style="color:var(--blue);font-weight:600">Close</td></tr>
+<tr><td>Anisotropy β</td><td>0.90–1.20</td><td>0.93 ± 0.04</td><td style="color:var(--blue);font-weight:600">Close</td></tr>
+<tr><td>Time to lose the O atom</td><td>50–70 fs</td><td>prompt (β near its limit)</td><td style="color:var(--blue);font-weight:600">Consistent</td></tr>
+<tr><td>Band peak</td><td>313 nm (3.96 eV)</td><td>335 nm (3.70 eV)</td><td style="color:var(--orange);font-weight:600">0.26 eV too high</td></tr>
+<tr><td>Recoil energy TKER at 389 nm</td><td>≈ 6,700 cm⁻¹</td><td>≈ 3,800 cm⁻¹</td><td style="color:var(--orange);font-weight:600">About 2× too high</td></tr>
+</table>
+<p class="foot">Experiment: Ting et al. 2014 (band strength, width); Beames et al. 2012 (peak); Vansco, Li &amp; Lester 2017 (β, TKER).</p>
+<aside>Lead with what works: a model trained only on energies gets the absolute intensity, the width and the anisotropy. Then the two misses, which the next slide diagnoses.</aside>
+</section>

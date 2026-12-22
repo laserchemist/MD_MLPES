@@ -1,0 +1,28 @@
+<section id="hardware">
+<p class="eyebrow">Part 4 · the machine</p>
+<h2>Hardware: Apple M5 Pro versus a cloud Xeon core</h2>
+<div class="cols" style="gap:72px;margin-top:40px">
+<div class="col" style="flex:1.1">
+<table class="tbl" style="width:100%;margin-top:0;font-size:26px">
+<tr><th style="width:28%"></th><th style="width:38%">This Mac</th><th>Cloud server</th></tr>
+<tr><td>Machine</td><td>MacBook Pro, M5 Pro</td><td>Intel Xeon VM</td></tr>
+<tr><td>Instruction set</td><td>arm64, 3 nm</td><td>x86-64, AVX-512</td></tr>
+<tr><td>Cores</td><td>18: 6 super ≈4.6 GHz + 12 perf. ≈4.4 GHz</td><td>4 vCPU, 2.3 GHz base</td></tr>
+<tr><td>Cache</td><td>L2 32 MB, system 24 MB</td><td>L2 2 MB/core, L3 504 MB</td></tr>
+<tr><td>Memory</td><td>48 GB unified, ≤307 GB/s</td><td>15 GB</td></tr>
+</table>
+<p class="note" style="margin-top:28px;font-size:28px"><b style="color:var(--dark)">Per core the Xeon is 1.3× faster on CASSCF; the Mac has 18 cores to the VM’s 4.</b></p>
+</div>
+<div class="col" style="flex:0.9">
+<p class="tag">Same job, one core, same Linux code (PySCF 2.15 + OpenBLAS)</p>
+<p style="font-size:28px;margin:18px 0 8px;color:var(--dark);font-weight:600">SA4-CASSCF(8,6)/cc-pVTZ at the FC point</p>
+<div style="display:flex;align-items:center;gap:16px;margin:10px 0"><p style="width:150px;font-size:26px;margin:0">M5 Pro</p><div style="width:400px;height:34px;background:var(--orange)"></div><p style="font-size:26px;margin:0">39 s</p></div>
+<div style="display:flex;align-items:center;gap:16px;margin:10px 0"><p style="width:150px;font-size:26px;margin:0">Xeon</p><div style="width:298px;height:34px;background:var(--blue)"></div><p style="font-size:26px;margin:0">29 s</p></div>
+<p style="font-size:28px;margin:26px 0 8px;color:var(--dark);font-weight:600">2000 × 2000 matrix multiply</p>
+<div style="display:flex;align-items:center;gap:16px;margin:10px 0"><p style="width:150px;font-size:26px;margin:0">M5 Pro</p><div style="width:400px;height:34px;background:var(--orange)"></div><p style="font-size:26px;margin:0">0.64 s</p></div>
+<div style="display:flex;align-items:center;gap:16px;margin:10px 0"><p style="width:150px;font-size:26px;margin:0">Xeon</p><div style="width:150px;height:34px;background:var(--blue)"></div><p style="font-size:26px;margin:0">0.24 s</p></div>
+</div>
+</div>
+<p class="foot">Mac run in its Linux VM with generic Arm kernels (no M5 matrix units); native macOS ORCA not timed on the Xeon. Specs: system report, Apple, Notebookcheck, lscpu.</p>
+<aside>Why the per-core gap: dense linear algebra dominates CASSCF, and the Xeon's OpenBLAS uses 512-bit vector instructions, while the Linux Arm build on the Mac uses generic 128-bit NEON kernels and ignores the M5's matrix hardware that Apple's Accelerate library uses. So this is a lower bound for the Mac. What matters for the project is throughput: 18 cores with 48 GB lets about 12 single-core ORCA jobs run at MaxCore 3000 MB, twice the 6 used so far, which would halve the wall times on the previous slide. A large cloud node (dozens of Xeon cores) would be the next step only if the reference set grows by an order of magnitude, for example for the full-dimensional excited-state surface.</aside>
+</section>

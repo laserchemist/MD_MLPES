@@ -1,0 +1,16 @@
+<section id="uvsim">
+<p class="eyebrow">Part 3 · the UV simulation</p>
+<h2>UV simulation workflow</h2>
+<div class="flow">
+<div class="step in" style="--i:0"><p class="tag">1 · Sample S₀</p><h3>Wigner ensemble</h3><p>5,000 geometries spread by the zero-point motion of each normal mode: the quantum ground state, classically.</p></div>
+<div class="arrow"><x-shape kind="arrow-right" style="width:44px;height:24px;background:var(--orange)"></x-shape></div>
+<div class="step in" style="--i:1"><p class="tag">2 · Absorb</p><h3>Spectrum</h3><p>At each geometry: vertical energy and |μ|². A Gaussian per geometry, summed, gives the band.</p></div>
+<div class="arrow"><x-shape kind="arrow-right" style="width:44px;height:24px;background:var(--orange)"></x-shape></div>
+<div class="step hl in" style="--i:2"><p class="tag" style="color:var(--orange-l)">3 · Fall apart</p><h3>Surface hopping</h3><p>Start on S₁ at each laser wavelength. Nuclei move classically; electrons hop between states (Tully’s fewest switches).</p></div>
+<div class="arrow"><x-shape kind="arrow-right" style="width:44px;height:24px;background:var(--orange)"></x-shape></div>
+<div class="step in" style="--i:3"><p class="tag">4 · Measure</p><h3>Like the experiment</h3><p>Recoil energy (TKER), energy left in H₂CO, and β from the angle between μ and the recoil.</p></div>
+</div>
+<p class="note" style="margin-top:48px">Each trajectory is 0.2 fs steps up to 300 fs; the O atom is gone in 50–70 fs, after about two hops between states. Every energy, force, coupling and dipole comes from the same diabatic matrix.</p>
+<p class="foot">diabml stages uv_spectrum and uv_fssh; run 28.</p>
+<aside>Surface hopping is the workhorse for nonadiabatic dynamics: run many classical trajectories, let each carry a quantum amplitude for every electronic state, and let it jump with the right probability. The diabatic matrix makes the couplings smooth, which keeps the hops well behaved.</aside>
+</section>

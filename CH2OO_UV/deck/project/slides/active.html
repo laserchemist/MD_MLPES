@@ -1,0 +1,22 @@
+<section id="active">
+<p class="eyebrow">Electronic structure · the active space</p>
+<h2>Active space: CASSCF(8,6), eight electrons in six orbitals</h2>
+<div class="cols" style="gap:72px">
+<div class="col" style="flex:1.25;gap:0">
+<div class="orb"><div class="nm">σ*<sub>OO</sub></div><div class="bar v"></div><div class="el">–</div><div class="ds">O–O antibonding: filling it breaks the bond</div></div>
+<div class="orb"><div class="nm">π₃*</div><div class="bar v"></div><div class="el">–</div><div class="ds">C–O–O π antibonding (LUMO)</div></div>
+<div class="orb"><div class="nm">π₂</div><div class="bar"></div><div class="el">↑↓</div><div class="ds">π nonbonding, on C and terminal O (HOMO)</div></div>
+<div class="orb"><div class="nm">n<sub>O</sub></div><div class="bar"></div><div class="el">↑↓</div><div class="ds">in-plane lone pair of the terminal O</div></div>
+<div class="orb"><div class="nm">σ<sub>OO</sub></div><div class="bar"></div><div class="el">↑↓</div><div class="ds">the O–O σ bond</div></div>
+<div class="orb"><div class="nm">π₁</div><div class="bar"></div><div class="el">↑↓</div><div class="ds">π bonding over all of C–O–O</div></div>
+<p class="small" style="margin-top:16px">Occupations shown for the Hartree–Fock reference; the order of the occupied levels is schematic.</p>
+</div>
+<div class="col" style="gap:28px">
+<div class="card in" style="--i:0"><h3>Inside the box: exact</h3><p>CASSCF mixes every way of placing the 8 electrons in these 6 orbitals (225 determinants) and optimises the orbitals too.</p></div>
+<div class="card o in" style="--i:1"><h3>Why these six</h3><p>The three π orbitals are an ozone-like 4-electron, 3-centre system. σ/σ* lets the O–O bond break. n<sub>O</sub> lets the free O atom form all three in-plane O(¹D) components.</p></div>
+<div class="card d in" style="--i:2"><h3>Outside the box: frozen</h3><p>All other orbitals stay doubly occupied or empty. Their correlation is added afterwards by NEVPT2.</p></div>
+</div>
+</div>
+<p class="foot">“SA4” = the orbitals are optimised for the average of the four lowest singlet A′ states, so ground and excited states are treated alike.</p>
+<aside>CAS means complete active space. Inside the active space we do full configuration interaction. The choice of orbitals is chemistry: we include the orbitals whose occupation changes during the process we care about. Here that process is breaking O–O to make formaldehyde plus an oxygen atom.</aside>
+</section>
