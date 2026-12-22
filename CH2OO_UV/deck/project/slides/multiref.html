@@ -1,0 +1,19 @@
+<section id="multiref">
+<p class="eyebrow">Electronic structure · multireference character</p>
+<h2>Ground-state character: zwitterion and biradical</h2>
+<div class="cols">
+<div class="col" style="flex:1.05">
+<div class="panel in" style="--i:0"><p class="tag">Zwitterion (closed shell)</p><p style="font-size:40px;font-family:'Fira Sans',Arial,sans-serif;color:var(--dark)">H₂C=O⁺–O⁻</p><p>Every electron paired. One Slater determinant, as in Hartree–Fock, describes it well.</p></div>
+<div class="panel in" style="--i:1"><p class="tag">Biradical (open shell)</p><p style="font-size:40px;font-family:'Fira Sans',Arial,sans-serif;color:var(--dark)">•H₂C–O–O•</p><p>Two unpaired electrons on C and the terminal O. A singlet biradical needs at least two determinants.</p></div>
+</div>
+<div class="col">
+<h3>How we measure the mix: natural-orbital occupations</h3>
+<p style="font-size:28px">Diagonalising the one-electron density gives orbitals with occupations between 0 and 2. A closed-shell molecule shows 2, 2, 0, 0. CH₂OO’s ground state at equilibrium:</p>
+<p style="font-family:'Fira Sans',Arial,sans-serif;font-size:56px;font-weight:600;color:var(--blue)">1.95 · 1.72 · 0.28 · 0.05</p>
+<p style="font-size:28px">The 0.28 in the lowest “empty” orbital means about 14%&#160;biradical character. Stretch the O–O bond and the occupations go toward 1 and 1: the molecule becomes fully multireference.</p>
+<p class="small">CASSCF(4,4), ground state, equilibrium geometry (project data).</p>
+</div>
+</div>
+<p class="foot">Single-reference methods (HF, DFT, CCSD) start from one determinant, so they struggle exactly where the chemistry happens: bond breaking.</p>
+<aside>This is the reason for CASSCF. The real wavefunction is a superposition of the two resonance structures, and the weight shifts as the O–O bond stretches. A method has to treat several determinants on an equal footing.</aside>
+</section>

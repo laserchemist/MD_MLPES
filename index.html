@@ -1,304 +1,163 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MD_MLPES — Smith Lab</title>
-    <style>
-        :root {
-            --primary: #2563eb;
-            --secondary: #7c3aed;
-            --success: #10b981;
-            --dark: #1f2937;
-            --light: #f9fafb;
-            --border: #e5e7eb;
-        }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quantum Chemistry and Machine Learning to Study Energized Atmospheric Molecules</title>
+<meta name="description" content="Slide shows and documentation from the MD_MLPES project: quantum chemistry and machine-learned potential energy surfaces for Criegee intermediates. Jonathan M. Smith, Temple University.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@600;700&family=Inter:wght@400;600&display=swap">
+<style>
+  :root { --navy: #14213d; --paper: #f7f6f1; --card: #ffffff; --body: #3f4a5a; --muted: #5d6778;
+          --blue: #2460a5; --rust: #a34e12; --line: #dcd8cc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--body); font: 17px/1.55 Inter, Arial, sans-serif; }
+  h1, h2, h3 { font-family: 'Fira Sans', Arial, sans-serif; line-height: 1.15; margin: 0; color: var(--navy); }
+  p { margin: 0; }
+  a { color: var(--blue); text-underline-offset: 3px; }
+  a:focus-visible { outline: 3px solid #e9a15f; outline-offset: 3px; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+  header { background: var(--navy); color: #d5deea; padding: 64px 0 56px; }
+  header h1 { color: #f7f6f1; font-size: clamp(32px, 5vw, 52px); font-weight: 700; max-width: 21em; text-wrap: balance; }
+  header .intro { font-size: 19px; max-width: 44em; margin-top: 20px; }
+  header .who { margin-top: 20px; color: #afc0d6; }
 
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-            line-height: 1.6;
-            color: var(--dark);
-            background: var(--light);
-            min-height: 100vh;
-        }
+  main { padding: 48px 0 64px; }
+  h2 { font-size: 30px; margin-bottom: 8px; }
+  .hint { color: var(--muted); margin-bottom: 28px; }
+  kbd { font: 600 14px Inter, Arial, sans-serif; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; background: var(--card); }
 
-        header {
-            background: linear-gradient(135deg, #1e3a8a, #6d28d9);
-            color: white;
-            padding: 3.5rem 2rem;
-            text-align: center;
-        }
+  .shows { list-style: none; margin: 0; padding: 0; display: grid; gap: 28px;
+           grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
+  .shows li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+              display: flex; flex-direction: column; }
+  .shows img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-bottom: 1px solid var(--line); }
+  .text { padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+  .text h3 { font-size: 22px; }
+  .meta { font-size: 15px; font-weight: 600; color: var(--rust); }
+  .text .about { font-size: 16px; flex: 1; }
+  .button { display: block; margin-top: 8px; padding: 12px 18px; border-radius: 6px; background: var(--blue);
+            color: #fff; font-weight: 600; text-align: center; text-decoration: none; }
+  .button:hover { background: var(--navy); }
+  .also { font-size: 15px; min-height: 1.55em; }
 
-        header h1 {
-            font-size: 2.6rem;
-            margin-bottom: 0.5rem;
-            letter-spacing: -0.5px;
-        }
+  .docs { margin-top: 64px; }
+  .docs dl { margin: 20px 0 0; border-top: 1px solid var(--line); }
+  .docs dl > div { display: grid; grid-template-columns: 280px 1fr; gap: 4px 28px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .docs dt { font-weight: 600; }
+  .docs dd { margin: 0; }
+  @media (max-width: 640px) { .docs dl > div { grid-template-columns: 1fr; } header { padding: 44px 0 40px; } }
 
-        header p {
-            font-size: 1.15rem;
-            opacity: 0.88;
-            max-width: 640px;
-            margin: 0 auto;
-        }
-
-        header .meta {
-            margin-top: 1rem;
-            font-size: 0.9rem;
-            opacity: 0.7;
-        }
-
-        main {
-            max-width: 900px;
-            margin: 3rem auto;
-            padding: 0 2rem;
-        }
-
-        .card-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-            gap: 2rem;
-            margin-bottom: 3rem;
-        }
-
-        .doc-card {
-            background: white;
-            border-radius: 12px;
-            box-shadow: 0 4px 16px rgba(0,0,0,0.08);
-            overflow: hidden;
-            text-decoration: none;
-            color: var(--dark);
-            transition: transform 0.2s, box-shadow 0.2s;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .doc-card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 8px 28px rgba(0,0,0,0.14);
-        }
-
-        .card-banner {
-            height: 8px;
-        }
-
-        .banner-blue   { background: linear-gradient(90deg, #2563eb, #7c3aed); }
-        .banner-green  { background: linear-gradient(90deg, #065f46, #1d4ed8); }
-        .banner-gold   { background: linear-gradient(90deg, #0c2438, #c9a24b); }
-        .card-link.gold { background: #0c2438; }
-        .card-link.gold:hover { background: var(--primary); }
-
-        .card-body {
-            padding: 1.8rem;
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .card-icon {
-            font-size: 2.4rem;
-            margin-bottom: 0.75rem;
-        }
-
-        .card-title {
-            font-size: 1.4rem;
-            font-weight: 700;
-            margin-bottom: 0.5rem;
-            color: var(--dark);
-        }
-
-        .card-subtitle {
-            font-size: 0.9rem;
-            color: #6b7280;
-            margin-bottom: 1rem;
-        }
-
-        .card-description {
-            font-size: 0.97rem;
-            color: #374151;
-            flex: 1;
-        }
-
-        .card-tags {
-            margin-top: 1.2rem;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.4rem;
-        }
-
-        .tag {
-            font-size: 0.78rem;
-            background: var(--light);
-            border: 1px solid var(--border);
-            color: #374151;
-            padding: 0.2rem 0.6rem;
-            border-radius: 99px;
-        }
-
-        .card-link {
-            display: block;
-            margin-top: 1.4rem;
-            text-align: center;
-            background: var(--primary);
-            color: white;
-            padding: 0.65rem 1.2rem;
-            border-radius: 6px;
-            font-weight: 600;
-            text-decoration: none;
-            transition: background 0.2s;
-        }
-
-        .card-link:hover { background: var(--secondary); }
-        .card-link.green { background: #065f46; }
-        .card-link.green:hover { background: var(--primary); }
-
-        .section-title {
-            font-size: 1.05rem;
-            font-weight: 700;
-            color: #6b7280;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-            margin-bottom: 1.25rem;
-        }
-
-        .about {
-            background: white;
-            border-radius: 12px;
-            padding: 2rem;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-            margin-bottom: 2rem;
-        }
-
-        .about h2 {
-            color: var(--primary);
-            margin-bottom: 0.75rem;
-            font-size: 1.2rem;
-        }
-
-        .about p { color: #374151; font-size: 0.97rem; margin-bottom: 0.6rem; }
-
-        .molecule-row {
-            display: flex;
-            gap: 1rem;
-            flex-wrap: wrap;
-            margin-top: 1rem;
-        }
-
-        .molecule-chip {
-            background: var(--light);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 0.6rem 1rem;
-            font-size: 0.9rem;
-        }
-
-        .molecule-chip strong { display: block; color: var(--primary); }
-
-        footer {
-            text-align: center;
-            padding: 2rem;
-            color: #9ca3af;
-            font-size: 0.88rem;
-            border-top: 1px solid var(--border);
-        }
-    </style>
+  footer { border-top: 1px solid var(--line); padding: 24px 0 40px; color: var(--muted); font-size: 15px; }
+</style>
 </head>
 <body>
 
 <header>
-    <h1>MD_MLPES</h1>
-    <p>Machine-Learning Potential Energy Surfaces for Criegee Intermediate Dynamics &amp; IR Spectroscopy</p>
-    <p class="meta">Jonathan M. Smith &nbsp;&middot;&nbsp; Temple University &nbsp;&middot;&nbsp; 2025–2026</p>
+  <div class="wrap">
+    <h1>Quantum Chemistry and Machine Learning to Study Energized Atmospheric Molecules</h1>
+    <p class="intro">Multireference and single-reference quantum chemistry train machine-learned potential energy surfaces, which are used to predict the spectra and reactivity of Criegee intermediates such as CH₂OO and methyl vinyl ketone oxide.</p>
+    <p class="who">Jonathan M. Smith · Temple University</p>
+  </div>
 </header>
 
 <main>
+  <div class="wrap">
+    <section aria-labelledby="shows">
+      <h2 id="shows">Slide shows</h2>
+      <p class="hint">Each one runs in the browser. Move with <kbd>←</kbd> <kbd>→</kbd>.</p>
+      <ul class="shows">
 
-    <div class="about">
-        <h2>About this project</h2>
-        <p>This repository develops ML-PES pipelines for Criegee intermediates: PSI4 quantum chemistry &rarr; Coulomb-matrix descriptor &rarr; Kernel Ridge Regression &rarr; ML-MD &rarr; IR spectra. Multi-state CASSCF/NEVPT2 corrections are applied via normal-mode coordinate delta-ML. The MACE equivariant neural network backend is the current preferred engine for vibrational spectra.</p>
-        <div class="molecule-row">
-            <div class="molecule-chip"><strong>CH&#8322;OO</strong>5 atoms &middot; 9 vib. modes &middot; benchmark</div>
-            <div class="molecule-chip"><strong>MVKO</strong>12 atoms &middot; 30 vib. modes &middot; 4 conformers</div>
-            <div class="molecule-chip"><strong>Level of theory</strong>B3LYP &amp; wB97X-D / 6-31G* (PSI4 1.10)</div>
-            <div class="molecule-chip"><strong>CASSCF</strong>(2,2) syn &middot; (4,4) anti &middot; all grids complete</div>
-        </div>
-    </div>
+        <li>
+          <img src="docs/slideshow_covers/ch2oo_uv.jpg" width="960" height="540" alt="">
+          <div class="text">
+            <h3>UV photodissociation of CH₂OO</h3>
+            <p class="meta">December 2026 · 26 slides</p>
+            <p class="about">A diabatic neural-network surface simulates the UV absorption band and the O(¹D) products, compared with experiment.</p>
+            <a class="button" href="CH2OO_UV/slides/" aria-label="Open slide show: UV photodissociation of CH₂OO">Open slide show</a>
+            <p class="also"></p>
+          </div>
+        </li>
 
-    <p class="section-title">Documentation</p>
+        <li>
+          <img src="docs/slideshow_covers/criegee_ml.jpg" width="960" height="540" alt="">
+          <div class="text">
+            <h3>Criegee intermediates: ML surfaces benchmarked on vibrational spectroscopy</h3>
+            <p class="meta">November 2026 · 44 slides</p>
+            <p class="about">Multireference and Δ-ML surfaces for CH₂OO, tested against its measured infrared bands, with the path to larger Criegee intermediates.</p>
+            <a class="button" href="Criegee_ML/slides/" aria-label="Open slide show: Criegee intermediates, ML surfaces benchmarked on vibrational spectroscopy">Open slide show</a>
+            <p class="also"></p>
+          </div>
+        </li>
 
-    <div class="card-grid">
+        <li>
+          <img src="docs/slideshow_covers/hf_to_nevpt2.jpg" width="960" height="540" alt="">
+          <div class="text">
+            <h3>From HF to QD-NEVPT2</h3>
+            <p class="meta">November 2026 · 4 slides</p>
+            <p class="about">Electron correlation with O₂ as the example: Hartree–Fock, CASSCF and quasi-degenerate perturbation theory.</p>
+            <a class="button" href="From%20HF%20to%20QD-NEVPT2.html" aria-label="Open slide show: From HF to QD-NEVPT2">Open slide show</a>
+            <p class="also">Also as
+              <a href="From%20HF%20to%20QD-NEVPT2.pdf">PDF</a>,
+              <a href="From%20HF%20to%20QD-NEVPT2.pptx">PowerPoint</a></p>
+          </div>
+        </li>
 
-        <a class="doc-card" href="https://laserchemist.github.io/MD_MLPES/PSI4_ML_PES_Guide.html" target="_blank" rel="noopener">
-            <div class="card-banner banner-blue"></div>
-            <div class="card-body">
-                <div class="card-icon">&#x1F680;</div>
-                <div class="card-title">PSI4-MD ML-PES Guide</div>
-                <div class="card-subtitle">Framework documentation &amp; API reference</div>
-                <div class="card-description">
-                    Complete guide to the ML-PES framework: module architecture, PSI4 interface, KRR trainer, data formats, workflow scripts, visualization, and troubleshooting. Includes production command examples and performance benchmarks.
-                </div>
-                <div class="card-tags">
-                    <span class="tag">PSI4</span>
-                    <span class="tag">Coulomb matrix</span>
-                    <span class="tag">KRR</span>
-                    <span class="tag">ML-MD</span>
-                    <span class="tag">IR spectrum</span>
-                    <span class="tag">API reference</span>
-                </div>
-                <span class="card-link">Open Guide &rarr;</span>
-            </div>
-        </a>
+        <li>
+          <img src="docs/slideshow_covers/o2_network.jpg" width="960" height="540" alt="">
+          <div class="text">
+            <h3>Teaching a neural network the O–O bond</h3>
+            <p class="meta">November 2026 · 13 slides</p>
+            <p class="about">An introduction for undergraduates: from a single neuron to forces and vibrational frequencies of O₂, with a network that trains live in the browser.</p>
+            <a class="button" href="Teach_O2_NN/site/" aria-label="Open slide show: Teaching a neural network the O–O bond">Open slide show</a>
+            <p class="also">Earlier 12-slide version:
+              <a href="Neural%20Networks%20for%20Molecular%20Potential%20Energy%20Surfaces.html">web</a>,
+              <a href="Neural%20Networks%20for%20Molecular%20Potential%20Energy%20Surfaces.pdf">PDF</a>,
+              <a href="Neural%20Networks%20for%20Molecular%20Potential%20Energy%20Surfaces.pptx">PowerPoint</a></p>
+          </div>
+        </li>
 
-        <a class="doc-card" href="RESEARCH_LOG.html">
-            <div class="card-banner banner-green"></div>
-            <div class="card-body">
-                <div class="card-icon">&#x1F4D3;</div>
-                <div class="card-title">Research Log</div>
-                <div class="card-subtitle">Project history, results &amp; lessons learned</div>
-                <div class="card-description">
-                    Chronological record of all major results: CH&#8322;OO production model, MVKO molecule introduction, adaptive sampling lessons, CASSCF delta-ML conformer grids, MACE backend, ACF IR failure root cause, and harmonic dipole derivative approach for physically correct MVKO spectra.
-                </div>
-                <div class="card-tags">
-                    <span class="tag">CH&#8322;OO</span>
-                    <span class="tag">MVKO</span>
-                    <span class="tag">CASSCF</span>
-                    <span class="tag">MACE</span>
-                    <span class="tag">IR spectra</span>
-                    <span class="tag">hot emission</span>
-                </div>
-                <span class="card-link green">Open Log &rarr;</span>
-            </div>
-        </a>
+        <li>
+          <img src="docs/slideshow_covers/middle_zone.jpg" width="960" height="540" alt="">
+          <div class="text">
+            <h3>Bridging the middle zone</h3>
+            <p class="meta">October 2026 · 29 slides</p>
+            <p class="about">Physics-framed matrices for the coupled electronic states of energized molecules, from H₃ and water toward CH₂OO.</p>
+            <a class="button" href="Energized_molecules/slides/" aria-label="Open slide show: Bridging the middle zone">Open slide show</a>
+            <p class="also">Also as
+              <a href="1.%20Bridging%20the%20middle%20zone%3A%20physics-framed%20matrices%20for%20coupled%20states%20of%20energized%20molecules%20%C2%B7%20Bridging%20the%20Middle%20Zone.pdf">PDF</a>,
+              <a href="Bridging%20the%20Middle%20Zone.pptx">PowerPoint</a></p>
+          </div>
+        </li>
 
-        <a class="doc-card" href="talk/">
-            <div class="card-banner banner-gold"></div>
-            <div class="card-body">
-                <div class="card-icon">&#x1F4CA;</div>
-                <div class="card-title">Project Talk</div>
-                <div class="card-subtitle">30-slide overview for collaborators &amp; colleagues</div>
-                <div class="card-description">
-                    Significance and headline results first, then methods, validation, multireference corrections, MVKO IR spectra versus experiment, the code architecture, and next steps. Every figure is drawn from committed outputs by tested scripts in <code>talk/scripts</code>.
-                </div>
-                <div class="card-tags">
-                    <span class="tag">slides</span>
-                    <span class="tag">reveal.js</span>
-                    <span class="tag">MVKO</span>
-                    <span class="tag">IR vs. experiment</span>
-                    <span class="tag">roadmap</span>
-                </div>
-                <span class="card-link gold">Open Talk &rarr;</span>
-            </div>
-        </a>
+        <li>
+          <img src="docs/slideshow_covers/project_talk.jpg" width="960" height="540" alt="">
+          <div class="text">
+            <h3>Machine-learned potential energy surfaces for hot Criegee intermediates</h3>
+            <p class="meta">October 2026 · 31 slides</p>
+            <p class="about">Project overview: molecular dynamics, multireference corrections and infrared spectra of CH₂OO and methyl vinyl ketone oxide.</p>
+            <a class="button" href="talk/" aria-label="Open slide show: Machine-learned potential energy surfaces for hot Criegee intermediates">Open slide show</a>
+            <p class="also"></p>
+          </div>
+        </li>
 
-    </div>
+      </ul>
+    </section>
 
+    <section class="docs" aria-labelledby="docs">
+      <h2 id="docs">Documentation</h2>
+      <dl>
+        <div><dt><a href="PSI4_ML_PES_Guide.html">PSI4-MD ML-PES Guide</a></dt><dd>Module architecture, PSI4 interface, data formats, workflow scripts and API reference.</dd></div>
+        <div><dt><a href="RESEARCH_LOG.html">Research log</a></dt><dd>Chronological record of results and lessons learned for CH₂OO and methyl vinyl ketone oxide.</dd></div>
+        <div><dt><a href="talk/assets/Simiyu_Smith_ACS_Fall2025_poster.pdf">ACS Fall 2025 poster (PDF)</a></dt><dd>B. N. Simiyu and J. M. Smith, vibrational spectral prediction of transient species using machine learning potential energy surfaces.</dd></div>
+        <div><dt><a href="https://github.com/laserchemist/MD_MLPES">Source code on GitHub</a></dt><dd>The MD_MLPES repository, including the diabml package used for the diabatic surfaces.</dd></div>
+      </dl>
+    </section>
+  </div>
 </main>
 
-<footer>
-    MD_MLPES &mdash; Smith Lab, Temple University &mdash; <a href="https://github.com/laserchemist/MD_MLPES" style="color:#9ca3af">GitHub</a>
-</footer>
-
+<footer><div class="wrap">MD_MLPES · Jonathan M. Smith, Temple University</div></footer>
 </body>
 </html>

@@ -1,0 +1,23 @@
+<section id="fccheck">
+<p class="eyebrow">Part 4 · Franck–Condon energy tests</p>
+<h2>Band position versus basis set, active space and method</h2>
+<div class="cols" style="gap:64px">
+<div class="col" style="flex:1.15">
+<table class="tbl" style="margin-top:0;width:100%;font-size:26px">
+<tr><th style="width:26%">Active space</th><th style="text-align:right">cc-pVDZ</th><th style="text-align:right">cc-pVTZ</th><th style="text-align:right">aug-cc-pVTZ</th></tr>
+<tr><td><b>(8,6)</b></td><td><b>310 nm</b><br><span style="font-size:22px;color:var(--muted)">control</span></td><td><b>317 nm</b><br><span style="font-size:22px;color:var(--muted)">−0.09 eV</span></td><td><b>317 nm</b><br><span style="font-size:22px;color:var(--muted)">−0.10 eV</span></td></tr>
+<tr><td><b>(12,10)</b><br><span style="font-size:22px;color:var(--muted)">MP2 orbitals</span></td><td><b>307 nm</b><br><span style="font-size:22px;color:var(--muted)">+0.04 eV</span></td><td><b>314 nm</b><br><span style="font-size:22px;color:var(--muted)">−0.05 eV</span></td><td>—</td></tr>
+<tr><td>EOM-CCSD</td><td></td><td></td><td><b>305 nm</b><br><span style="font-size:22px;color:var(--muted)">3 points</span></td></tr>
+<tr style="background:#E3ECF7"><td><b>MRCI+Q</b><br><span style="font-size:22px;color:var(--muted)">(8,6) refs, 5 points</span></td><td><b>3.853 eV</b><br><span style="font-size:22px;color:var(--muted)">FC: −0.05</span></td><td><b>324 nm</b><br><span style="font-size:22px;color:var(--muted)">−0.10 vs NEVPT2</span></td><td></td></tr>
+<tr style="font-weight:600;color:var(--orange)"><td>Experiment</td><td></td><td></td><td>335 nm</td></tr>
+</table>
+<p class="note" style="margin-top:18px">QD-NEVPT2 rows: shift from the control over 20 Wigner geometries. MRCI+Q row: shift from QD-NEVPT2 in the same basis.</p>
+</div>
+<div class="col" style="gap:28px">
+<div class="card in" style="--i:0"><h3>Each correction is nearly constant</h3><p>Basis −0.09 eV, MRCI+Q a further −0.10 (−0.05 to −0.08 at 4 of 5 points). A larger active space barely moves it, so a rigid shift is enough.</p></div>
+<div class="card o in" style="--i:1"><h3>About 0.12 eV is still missing</h3><p>The best level puts the peak at 324 nm against 335 nm. Next suspects: the ground-state geometry and its spread, and room-temperature hot bands.</p></div>
+</div>
+</div>
+<p class="foot">NEVPT2 levels: SA4-CASSCF + QD-NEVPT2 at 20 geometries; MRCI+Q: uncontracted MRCI, Davidson-1, frozen 1s, at the first 5. ORCA 6.1.1; (12,10) from RI-MP2 natural orbitals (2 of 10 orbitals nearly empty). Run 28, uv_fc_check.</p>
+<aside>The decision rule said: if the correction is nearly the same at every geometry, shift the band; if it varies, refit. It is nearly constant, so the cheap fix applies, but it only moves the peak from 313 to 314–317 nm. A bonus of the larger active space: single-state NEVPT2 stops misbehaving at short O–O, so (12,10) is a safer reference level even though it does not move the band. The remaining 0.2 eV is a finding in its own right: it points away from the basis and active space and toward the nuclear side (geometry and sampling) or toward a higher-level reference such as MRCI+Q. MRCI+Q has now been run: it lowers the bright state a further 0.10 eV (0.07 without one stretched-C–O point where the Davidson correction is 0.33 eV and unreliable). Plain MRCI without +Q lands on top of NEVPT2, so the shift is the size-consistency correction. The cc-pVDZ column for MRCI+Q is the single FC point. The next slide adds it all up.</aside>
+</section>

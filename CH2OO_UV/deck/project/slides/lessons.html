@@ -1,0 +1,14 @@
+<section id="lessons">
+<p class="eyebrow">Part 3 · diagnosing the two misses</p>
+<h2>Sources of the band-position and TKER discrepancies</h2>
+<div class="cols" style="gap:64px">
+<div class="col">
+<div class="card o in" style="--i:0"><p class="tag">Band 0.26 eV too blue</p><h3>The reference level, not the fit</h3><p>At the Franck–Condon point the model gives 3.93 eV and its own NEVPT2 data give 3.87 eV: the network reproduces its training data. So the error sits in SA-CASSCF(8,6)/cc-pVDZ + NEVPT2 itself.</p><p>Tested since: a larger basis and MRCI+Q recover 0.15 eV; the six CH₂ and out-of-plane modes the model leaves out add only 0.02 eV.</p></div>
+</div>
+<div class="col">
+<div class="card d in" style="--i:1"><p class="tag">TKER about 2× too high</p><h3>Not the zero-point energy</h3><p>Halving the zero-point energy of the starting geometries removes about 1,600 cm⁻¹ from the molecule but only 130–550 cm⁻¹ from the recoil (389 nm: 6,740 → 6,610; experiment 3,800).</p><p>Next suspect: the CH₂ group is held by restraint springs, so formaldehyde cannot take up energy in its bend, wag and twist as the O atom leaves.</p></div>
+</div>
+</div>
+<p class="foot">Reduced-zero-point test: run 28 surface, Wigner energy × 0.5, 700 trajectories at each of 355, 389 and 417 nm. Ab initio check of the missing modes: slide 21.</p>
+<aside>These are two different kinds of error and they need different fixes. The band position is electronic structure: better basis and method close most of it. The recoil is not explained by classical zero-point leakage, the usual suspect, because removing half the starting zero-point energy barely changes it. That points at the dynamics' missing degrees of freedom: in the model the CH2 group is held by springs, so the formaldehyde fragment has nowhere to store the energy that the experiment finds in it. Testing that needs excited-state surfaces that let CH2 move.</aside>
+</section>

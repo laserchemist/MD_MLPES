@@ -1,0 +1,16 @@
+<section id="roadmap">
+<p class="eyebrow">Approach</p>
+<h2>One electronic-structure data set for IR and UV spectroscopy</h2>
+<div class="flow">
+<div class="step in" style="--i:0"><p class="tag">Quantum chemistry</p><h3>Ab initio points</h3><p>SA4-CASSCF(8,6) + NEVPT2 energies of the four lowest singlet states at ~1,000–1,500 geometries.</p></div>
+<div class="arrow"><x-shape kind="arrow-right" style="width:44px;height:24px;background:var(--orange)"></x-shape></div>
+<div class="step hl in" style="--i:1"><p class="tag" style="color:var(--orange-l)">Machine learning</p><h3>Compatible diabatic network</h3><p>A neural network outputs a 5 × 5 diabatic Hamiltonian H(R). Diagonalising it gives every state’s energy and character.</p></div>
+<div class="arrow"><x-shape kind="arrow-right" style="width:44px;height:24px;background:var(--orange)"></x-shape></div>
+<div class="col" style="flex:1.1;gap:20px">
+<div class="step in" style="--i:2"><p class="tag">Ground state S₀</p><h3>IR: the honed well</h3><p>Vibrational levels and the starting geometries for the UV.</p></div>
+<div class="step in" style="--i:3"><p class="tag">Excited states S₁–S₃</p><h3>UV: band and break-up</h3><p>Absorption band, surface hopping, O(¹D) recoil.</p></div>
+</div>
+</div>
+<p class="foot">The key idea: the IR and UV results are not separate models. The UV starts from the same S₀ well the IR work tested.</p>
+<aside>Walk left to right. The expensive part is the quantum chemistry: each point is a multireference calculation. The network turns a thousand points into a smooth function we can evaluate millions of times in dynamics. The ground state is tested by the infrared spectrum; the excited states by the UV experiments.</aside>
+</section>

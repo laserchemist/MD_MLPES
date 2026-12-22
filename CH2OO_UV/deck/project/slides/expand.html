@@ -1,0 +1,17 @@
+<section id="expand">
+<p class="eyebrow">Part 4 · improving the excitation energy</p>
+<h2>Candidate active-space expansions</h2>
+<table class="tbl" style="margin-top:40px">
+<tr><th style="width:28%">Add to (8,6)</th><th style="width:46%">Why it could matter for the B state</th><th>Space</th></tr>
+<tr><td><b>σ<sub>CO</sub> and σ*<sub>CO</sub></b></td><td>The C–O bond shortens as H₂CO forms; its correlation changes between S₀ and S₁.</td><td>(10,8)</td></tr>
+<tr><td><b>Central-O lone pairs</b></td><td>Electron density moves onto and off the oxygens in the ionic (zwitterion) part of S₁.</td><td>up to (14,10)</td></tr>
+<tr><td><b>Correlating “second-shell” orbitals</b></td><td>Diffuse, O⁻-like charge needs extra p-type orbitals to correlate in (the double-shell effect).</td><td>+1–3 empty</td></tr>
+<tr><td><b>Diffuse basis (aug-)</b></td><td>Not orbitals in the box but functions in the basis: anions and ionic states are spatially larger.</td><td>basis</td></tr>
+</table>
+<div class="cols" style="margin-top:40px;gap:40px">
+<div class="panel" style="flex:1"><p><b style="color:var(--dark)">Cost grows fast:</b> (8,6) has 225 determinants, (12,10) has 44,100, full valence (18,14) about 4 million.</p></div>
+<div class="panel" style="flex:1"><p><b style="color:var(--dark)">Rule of thumb:</b> add an orbital when its occupation changes between the states you compare, and check natural occupations: below 0.02 or above 1.98 means it did nothing.</p></div>
+</div>
+<p class="foot">These are hypotheses for CH₂OO; the test on the next slide measures which ones move the bright state.</p>
+<aside>For an undergraduate: the active space is a choice about which electrons are allowed to rearrange. You add orbitals whose occupation differs between the ground and excited state, because otherwise the method treats the two states unevenly. Dynamic correlation from NEVPT2 covers the rest, but it works best when the reference already has the right orbitals.</aside>
+</section>

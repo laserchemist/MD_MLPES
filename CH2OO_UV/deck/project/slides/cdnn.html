@@ -1,0 +1,16 @@
+<section id="cdnn">
+<p class="eyebrow">Potential energy surface · the compatible diabatic network</p>
+<h2>Compatible diabatic neural network: a learned diabatic matrix</h2>
+<div class="flow" style="margin-top:48px">
+<div class="step in" style="--i:0"><p class="tag">Input</p><h3>Geometry R</h3><p>Planar internal coordinates: O–O and C–O distances, C–O–O angle.</p></div>
+<div class="arrow"><x-shape kind="arrow-right" style="width:44px;height:24px;background:var(--orange)"></x-shape></div>
+<div class="step hl in" style="--i:1"><p class="tag" style="color:var(--orange-l)">Network</p><h3>H<sub>d</sub>(R), 5 × 5</h3><p>Diagonal: energy of each diabat. Off-diagonal: their couplings. Built on known asymptotes (“framed”).</p></div>
+<div class="arrow"><x-shape kind="arrow-right" style="width:44px;height:24px;background:var(--orange)"></x-shape></div>
+<div class="step in" style="--i:2"><p class="tag">Diagonalise</p><h3>H<sub>d</sub> = U E Uᵀ</h3><p>E: adiabatic energies, trained on NEVPT2. U: how much of each diabat is in each state.</p></div>
+<div class="arrow"><x-shape kind="arrow-right" style="width:44px;height:24px;background:var(--orange)"></x-shape></div>
+<div class="step in" style="--i:3"><p class="tag">Everything else</p><h3>Same U, all properties</h3><p>Forces, nonadiabatic couplings, and transition dipoles μ = Uᵀ μ<sub>d</sub> U.</p></div>
+</div>
+<div class="panel" style="margin-top:44px"><p><b style="color:var(--dark)">“Compatible”</b> means one set of eigenvectors U serves energies, couplings and transition dipoles together. Test: fit the dipoles through U and hold out every geometry with O–O &gt; 1.8 Å. Through U the error is 0.65 D; a direct fit to the adiabatic dipoles misses by 1.96 D.</p></div>
+<p class="foot">Physics-framed diabatic network (diabml). Extrapolation test from the run-28 model.</p>
+<aside>The network never sees diabatic data; there is none. It only sees adiabatic energies, and its matrix structure forces a diabatic representation. The dipole test is evidence that its eigenvectors mean something physical: they extrapolate where a black-box fit does not.</aside>
+</section>
