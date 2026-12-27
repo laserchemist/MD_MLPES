@@ -33,5 +33,5 @@ rm -rf slides && cp -r dist slides
 python3 -m pytest tools             # checks the conversion and that the built files are current
 ```
 
-`WEB_EDITS` in `tools/sync_slides.py` holds the text that differs from the deck (the presenter line and one slide number).
+`WEB_EDITS` in `tools/sync_slides.py` holds the text that differs from the deck (the presenter line).
 A new slide show also needs a card in the repository's `index.html` and a cover in `docs/slideshow_covers/`.

@@ -27,8 +27,6 @@ HERE = Path(__file__).resolve().parent.parent
 WEB_EDITS = {
     'cover': [('[Presenter name] · [Group / institution] · [Date]',
                'Jonathan M. Smith · Temple University · December 2026')],
-    'lessons': [('Ab initio check of the missing modes: slide 21.',
-                 'Ab initio check of the missing modes: slide 22.')],
 }
 
 EMBED = re.compile(r'<x-embed style="([^"]*)">(.*?)</x-embed>', re.S)
