@@ -171,6 +171,10 @@ def main():
     t = re.sub(r'(?m)^(description\s*=\s*).*$', r'\1"Exit-channel grid r_OO 1.9-3.0 A (C-O force), refit as run 27"',
                t, count=1)
     t = re.sub(r'(?m)^(threads\s*=\s*).*$', r'\g<1>8', t, count=1)
+    # fill / compute / merge belong to active-learning runs: [active] enabled must be true (propose is not run)
+    t = re.sub(r'(?ms)(^\[active\]\s*\n(?:#.*\n)*)enabled\s*=\s*false[^\n]*',
+               r'\1enabled = true                 # fill + compute + merge need it on (propose is NOT run here)', t,
+               count=1)
     head = ('# Package 2 (written by examples/closeout/setup_closeout.py, ' + time.strftime('%Y-%m-%d') + '):\n'
             '# exit-channel grid where uv_ch2_force found the model C-O force 3-4x too weak; training as run 27.\n'
             '#   refs -> ladder -> fill -> compute (ORCA) -> merge -> train -> uv_exit_check  (do NOT run propose/all)\n')
