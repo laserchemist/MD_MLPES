@@ -195,6 +195,11 @@ Hamiltonian: Wigner sample of its three S0 vibrations, starts within 0.05 eV of 
 weighted by f. The figure `UVW3_quantum_vs_classical.png` puts mean TKER from the wavepacket, the 3-atom FSSH,
 the 5-atom FSSH (run 28's `uv_fssh.json`) and experiment side by side.
 
+The 3-atom model's CH2O has only two internal motions (C-O stretch and in-plane rotation), so its TKER fraction
+is higher than the 5-atom model's whatever the dynamics: compare the wavepacket with `uv_fssh3`, not with
+experiment directly. A coarse cloud check (R to 6.5 Å, 24 r points, 48 angles, 150 fs; not a result) gave
+P_diss 0.94-0.99 and a quantum TKER fraction of 0.72-0.83 at 308-417 nm.
+
 Reading: if quantum and classical TKER agree on the 3-atom Hamiltonian, the TKER excess is not a classical-nuclei
 artefact and sits in the surface (package 2) or in the frozen CH2 (package 4). If quantum TKER is much lower and
 near experiment, the dynamics method is the issue. The 3-atom vs 5-atom FSSH difference measures what the
