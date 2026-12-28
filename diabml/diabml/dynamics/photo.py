@@ -426,13 +426,14 @@ def kinetic(v, m):
     return 0.5 * float(np.sum(m[:, None] * v * v)) * AMU_A2_FS2_EV
 
 
-def fragment_recoil(R, v, m):
-    """TKER (eV) of O2 against the CH2O centre of mass and the unit recoil velocity of O2 (relative)."""
-    frag = [0, 1, 3, 4]
+def fragment_recoil(R, v, m, frag=None, target=O2_):
+    """TKER (eV) of O2 against the CH2O centre of mass and the unit recoil velocity of O2 (relative). frag: the
+    CH2O atoms (default the five-atom order C, O1, O2, H, H -> [0, 1, 3, 4]; [0, 1] for the triatomic)."""
+    frag = [0, 1, 3, 4] if frag is None else list(frag)
     M = m[frag].sum()
     vc = (m[frag, None] * v[frag]).sum(0) / M
-    vrel = v[O2_] - vc
-    mu = m[O2_] * M / (m[O2_] + M)
+    vrel = v[target] - vc
+    mu = m[target] * M / (m[target] + M)
     return 0.5 * mu * float(vrel @ vrel) * AMU_A2_FS2_EV, vrel / (np.linalg.norm(vrel) + 1e-30)
 
 
@@ -530,7 +531,7 @@ def run_fssh(ps, R0, V0, state, dt=0.2, t_max=300.0, r_diss=4.0, decoherence=0.1
         step += 1
         x = ps.coords(R)
         if x[iOO] > r_diss:
-            tker, uvec = fragment_recoil(R, v, m)
+            tker, uvec = fragment_recoil(R, v, m, frag=getattr(ps, 'fragment', None))
             out = {'outcome': 'dissociated', 't_end': t, 'state': k, 'tker_eV': tker, 'recoil': uvec.tolist(),
                    'coords_end': x.tolist(), 'R_end': R.tolist(), 'v_end': v.tolist()}
             break

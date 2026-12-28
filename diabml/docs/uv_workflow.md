@@ -349,3 +349,8 @@ state_weights = [1.0, 1.0, 0.5, 0.5]
 without weighting), so weighted and unweighted fits can be compared on the same points. The coupling fit now also
 saves every seed as `models/coupfit_w<weight>_seed<seed>.pt` (the plain `coupfit_w<weight>.pt` is the first seed);
 point `[uv] model` at the seed with the best held-out couplings.
+
+## Close-out (work packages 1-3)
+
+Band budget (`uv_band_close`), exit-channel force check (`uv_exit_check`), 3-D wavepacket (`uv_wavepacket`) and
+3-atom FSSH (`uv_fssh3`): see [uv_closeout.md](uv_closeout.md) for the run manual.

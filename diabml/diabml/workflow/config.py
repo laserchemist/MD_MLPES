@@ -140,6 +140,49 @@ DEFAULTS = {
         'pimd': {'beads': [32, 64], 'temperature_K': 150.0, 'n_chains': 8, 'equil_steps': 1000, 'steps': 4000,
                  'every': 20, 'dt_fs': 0.25, 'max_samples': 20000},   # uv_pimd: path-integral positions for the band; beads a number or a list (convergence check)
     },
+    'uv_band_close': {              # work package 1 (diabml/workflow/uv_band_close.py): close the band position
+        'window_nm': [279.22, 483.96],   # moments over Ting et al.'s digitized range (both curves cut the same way)
+        'stop_eV': 0.05,            # predicted-minus-Ting first moment below this: the band is closed, stop
+        'tz_level': 'cas86_ccpvtz', # uv_fc_check level whose QD-NEVPT2 gaps pair with the cc-pVQZ runs
+        'qz': True,                 # QD-NEVPT2 (data active space) in qz_basis at the first qz_points uv_fc_check points
+        'qz_mrci': True,            # ... and MRCI+Q in qz_basis there (the slow part: ~1-2 h per point)
+        'qz_basis': 'cc-pVQZ',
+        'qz_points': 5,
+        'ratio_fit': 'linear',      # MRCI/QD oscillator-strength ratio vs the coordinates: linear | constant
+        'broadening_eV': 0.05,
+        'jobs': 0, 'maxcore': 4000, 'timeout_s': 28800,
+    },
+    'uv_exit_check': {              # work package 2 (diabml/workflow/uv_exit_check.py): model vs ab initio along FSSH paths
+        'source': '../28_uv_fcw/results/uv_ch2_force.json',   # uv_ch2_force results (ab initio C-O gradients, gaps)
+        'models': [],               # model files (relative to this run's models/); empty: every models/coupfit_*_seed*.pt
+        'baseline': '../../27_fc_weighted/models/coupfit_w0.1_seed1.pt',   # the run-28 model, for before/after
+        'bins': [1.2, 1.8, 2.2, 3.0],   # r_OO bins (A)
+    },
+    'uv_wp': {                      # work package 3 (diabml/workflow/uv_wavepacket.py): 3-D wavepacket + 3-atom FSSH
+        'R': [1.0, 9.0, 0.025],     # Jacobi R grid: min, max, step (A); step 0.025 holds kinetic energies to ~3 eV
+        'r': [1.06, 1.88, 32],      # X-O1 distance (r_CO + 0.078 A): sine DVR on (min, max) with n points
+        'n_gamma': 72,              # Gauss-Legendre angles (CH2O rotation to j ~ 60)
+        'ch2_inertia': False,       # True: rigid CH2 locked to the C-O axis (as the restrained 5-atom model); False:
+                                    # point-mass X, the same Hamiltonian as uv_fssh3
+        'e_cap': 6.5,               # eV: eigenvalues of the matrix capped here (extrapolation, spectral range)
+        'r_oo_min': 1.0, 'd_co2_min': 1.15,   # A: walls where the geometry leaves the model's domain
+        'R_gs_max': 3.0,            # ground state computed on R <= this (the well)
+        'tdm': 'diabatic',          # diabatic: mu(R) from models/tdm_diabatic.pt | condon: its value at the minimum
+        'excited': [1, 2, 3],       # adiabats the packet starts on (the model's S1-S3)
+        't_max_fs': 300.0, 'dt_fs': 1.0,
+        'R_cap': 7.0, 'cap_eV': 0.5,     # absorbing mask from R_cap to the grid end
+        'R_flux': 6.5,              # flux surface for the product analysis (A, inside R_cap)
+        'flux_window_eV': 0.0,      # Gaussian time window on the flux amplitudes (0: none)
+        'broadening_eV': [0.01, 0.05],   # spectra with these Gaussian line widths
+        'E_ph_min': 2.6, 'E_ph_max': 5.4, 'dE_ph': 0.005,   # photon energies (eV, model scale)
+        'wavelengths_nm': [308.0, 355.0, 388.86, 417.29],
+        'align': 'peak',            # peak: photon energies shifted by the wavepacket band's offset from 335 nm | none
+        'tker_width_cm': 150.0,     # Gaussian width for the quantum P(TKER) curves
+        'jobs': 2,                  # processes (one per polarization); threads = [run] threads / jobs
+        'seed': 0,
+        'fssh_samples': 20000, 'fssh_n_traj': 500, 'fssh_window_eV': 0.05, 'fssh_dt_fs': 0.25,
+        'fssh_t_max_fs': 300.0, 'fssh_r_diss': 4.0, 'fssh_jobs': 8,
+    },
     'audit': {
         'orca': '',                 # ORCA folder or executable (or --orca, or the ORCA_PATH environment variable)
         'jobs': 6, 'tol_uEh': 50.0, 'retries': 2, 'qd': True, 'maxcore': 2000, 'timeout_s': 3600,
