@@ -60,7 +60,16 @@ def _photo_surface(run, ref=None):
     uc = _uv(run)
     model = _member(_model(run), int(uc['member']))
     return PhotoSurface(model, ref.coord_names, ref.meta.get('fixed', {}), n_states=int(uc['n_states']),
-                        damp_dihedral=bool(_dyn(run).get('damp_dihedral', False))), ref
+                        damp_dihedral=bool(_dyn(run).get('damp_dihedral', False)),
+                        twist_k=_opt_float(_dyn(run).get('twist_k')), wag_k=_opt_float(_dyn(run).get('wag_k'))), ref
+
+
+def _opt_float(v):
+    """Config value -> float, or None for unset (None, '' or a negative number: the old default restraint)."""
+    if v is None or v == '':
+        return None
+    v = float(v)
+    return None if v < 0 else v
 
 
 # ------------------------------------------------------------------------------------------------ experiment
@@ -152,7 +161,8 @@ def stage_uv_spectrum(run):
     for it, T in enumerate(temps):
         ens = wigner_ensemble(ps, R0, int(dc['n_samples']), rng, min_cm=float(dc['min_cm']), temperature=T,
                               modes=dc['sample_modes'], zpe_scale=float(dc.get('zpe_scale', 1.0)),
-                              max_cm=dc.get('max_sample_cm') or None, delta=float(dc.get('hessian_delta', 0.005)))
+                              max_cm=dc.get('max_sample_cm') or None, delta=float(dc.get('hessian_delta', 0.005)),
+                              out_of_plane=bool(dc.get('sample_out_of_plane', False)))
         if it == 0:
             fr = ens['model_fraction']
             run.log('normal modes (cm-1, share of curvature from the learned surface): ' + ', '.join(

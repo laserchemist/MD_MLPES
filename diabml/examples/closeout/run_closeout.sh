@@ -10,6 +10,9 @@
 #   bash examples/closeout/run_closeout.sh p4uv        # ~2-3 h: package 4 UV runs of the three 5-D models + force test
 #   bash examples/closeout/run_closeout.sh p4          # p4build then p4uv (~4 h)
 #   bash examples/closeout/run_closeout.sh p4redo      # ~1 h: rerun spectrum + surface hopping of the 37 runs after the dipole fix
+#   bash examples/closeout/run_closeout.sh twist       # ~1 h: ab initio CH2 twist/wag curvature per state (ORCA)
+#   bash examples/closeout/run_closeout.sh twistsweep  # ~1 h: dynamics with twist zero-point motion, twist_k 2/1/0.5/0
+#   bash examples/closeout/run_closeout.sh twistall    # both at once (ORCA 12 jobs + 12 FSSH processes)
 #   bash examples/closeout/run_closeout.sh status      # what has finished (results files and last log lines)
 #
 # Settings (environment variables): RUNS (runs folder), ORCA (ORCA folder), PY (python), JOBS_ORCA, JOBS_FSSH.
@@ -96,6 +99,29 @@ p4redo_fn() {
   echo "p4redo done: $RUNS/37_uv_ch2free_s*/results/uv_fssh.json, uv_spectrum.json"
 }
 
+twist_fn() {
+  # ab initio CH2 twist / wag curvature per state: grid over the skeleton + frames along 6 trajectories of the
+  # best 5-D seed (~900 ORCA runs without symmetry, ~30-60 min at 12 jobs)
+  stage uv_twist "37_uv_ch2free_s${TWIST_SEED:-1}" --jobs 12 --orca "$ORCA"
+  echo "twist done: $RUNS/37_uv_ch2free_s${TWIST_SEED:-1}/results/uv_twist.json, figures/UVTW_twist.png"
+}
+
+twistsweep_fn() {
+  # dynamics with twist zero-point motion and the twist curvature 2.0 / 1.0 / 0.5 / 0.0 eV/rad^2 (3 seeds x 4,
+  # 300 trajectories at 389 and 417 nm each); three lanes of 4 processes
+  $PY examples/closeout/setup_twist.py "$RUNS" || return 1
+  for s in 0 1 2; do
+    ( export OMP_NUM_THREADS=1
+      for k in 2 1 0p5 0; do
+        stage uv_spectrum 38_twist_k${k}_s$s &&
+        stage uv_fssh     38_twist_k${k}_s$s --jobs "${JOBS_FSSH_P4:-4}"
+      done
+    ) > "$LOG/twistsweep_s$s.txt" 2>&1 &
+  done
+  wait
+  echo "twistsweep done: $RUNS/38_twist_k*_s*/results/uv_fssh.json"
+}
+
 case "${1:-}" in
 setup)
   $PY examples/closeout/setup_closeout.py "$RUNS" --orca "$ORCA"
@@ -163,6 +189,9 @@ p4build) p4build_fn ;;
 p4uv)    p4uv_fn ;;
 p4)      p4build_fn && p4uv_fn ;;
 p4redo)  p4redo_fn ;;
+twist)   twist_fn ;;
+twistsweep) twistsweep_fn ;;
+twistall) twist_fn & twistsweep_fn; wait ;;
 
 status)
   for f in 28_uv_fcw/results/uv_band_close.json 28_uv_fcw/results/uv_wavepacket.json 28_uv_fcw/results/uv_fssh3.json \

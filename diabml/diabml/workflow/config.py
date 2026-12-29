@@ -138,6 +138,10 @@ DEFAULTS = {
         'reverse_frustrated': False,
         'record_every': 5,          # steps between stored points of each trajectory
         'damp_dihedral': True,      # H-C-O-O restraints scaled by sin^2(C-O-O): no flips near linear C-O-O
+        'twist_k': -1.0,            # eV/rad^2: CH2 twist (rotation about C-O) curvature; < 0 = old dihedral restraints
+                                    # (2 x 1.0 eV/rad^2 on twist and wag); 0 = free twist. See reduced_restraints.
+        'wag_k': -1.0,              # eV/rad^2: CH2 wag (H atoms out of plane on opposite sides); < 0 = old default
+        'sample_out_of_plane': False,   # Wigner: give the twist and wag zero-point motion (non-planar starts)
         'jobs': 4,                  # processes (one thread each)
         'gb_fwhm': 0.1,             # Gaussian binning width (quanta) for the H2CO C-O stretch
         'pimd': {'beads': [32, 64], 'temperature_K': 150.0, 'n_chains': 8, 'equil_steps': 1000, 'steps': 4000,
@@ -436,6 +440,25 @@ DEFAULTS = {
         'active_space': [],         # [nel, norb]; empty: the data's
         'keywords': '',
         'jobs': 0,                  # 0: [compute] jobs
+        'maxcore': 3000,
+        'timeout_s': 7200,
+    },
+    'uv_twist': {                   # ab initio CH2 twist / wag curvature per A' state (diabml/workflow/uv_twist.py)
+        'grid_r_OO': [1.30, 1.36, 1.45, 1.55, 1.70, 1.85, 2.00, 2.20, 2.45, 2.75, 3.10, 3.60],
+        'grid_a_COO': [105.0, 117.7, 130.0],
+        'grid_r_CO': [1.22, 1.28, 1.36],
+        'n_traj': 6,                # frames along this many dissociating trajectories of the run (0: grid only)
+        'wavelength_nm': 388.86,
+        'times_fs': [0.0, 10.0, 20.0, 30.0, 45.0, 60.0, 80.0, 100.0],
+        'r_max': 3.6,
+        'h_oop': 5.0,               # degrees; runs at h_oop x oop_steps
+        'oop_steps': [1, 2],
+        'nroots_oop': 6,            # no-symmetry roots: the A' states and the lowest A'' states
+        'level': 'qd',
+        'basis': '',
+        'active_space': [],
+        'keywords': '',
+        'jobs': 0,
         'maxcore': 3000,
         'timeout_s': 7200,
     },

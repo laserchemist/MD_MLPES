@@ -109,6 +109,10 @@ def _restraint_batch(R, terms):
         elif kind == 'dihedral_damped':
             s2 = torch.sin(_ang_b(*(R[:, i] for i in idx[1:]))) ** 2
             U = U + k * s2 / x0[1] * (1 - torch.cos(_dih_b(*(R[:, i] for i in idx)) - x0[0]))
+        elif kind == 'dihedral_pair':
+            d1, d2 = idx
+            f = 1.0 if x0[1] is None else torch.sin(_ang_b(*(R[:, i] for i in d1[1:]))) ** 2 / x0[1]
+            U = U + k * f * (1 - torch.cos(_dih_b(*(R[:, i] for i in d1)) - _dih_b(*(R[:, i] for i in d2)) - x0[0]))
         else:
             U = U + k * (1 - torch.cos(_dih_b(*(R[:, i] for i in idx)) - x0))
     return U
@@ -119,14 +123,16 @@ class PhotoSurface:
     """One learned matrix (not an ensemble average: eigenvectors must come from a single matrix) on planar CH2OO,
     with the C-H frame restrained as in diabml.dynamics.monitor. n_states: the adiabatic states to hop among."""
 
-    def __init__(self, model, names, fixed=None, n_states=None, ref_geometry=None, damp_dihedral=False):
+    def __init__(self, model, names, fixed=None, n_states=None, ref_geometry=None, damp_dihedral=False,
+                 twist_k=None, wag_k=None):
         self.model, self.names = model, list(names)
         self.fixed = {k.lower(): float(v) for k, v in (fixed or {}).items()}
         geo = dict(self.fixed, **{k.lower(): v for k, v in (ref_geometry or {}).items()})
         self.atoms0 = ch2oo_atoms(**geo)
         self.coord_fn = ch2oo_coordinates(self.names)
         self.surface = reduced_restraints(CoordinateSurface(model, self.coord_fn), self.atoms0.positions,
-                                          free=self.names, damp_dihedral=damp_dihedral)
+                                          free=self.names, damp_dihedral=damp_dihedral, twist_k=twist_k,
+                                          wag_k=wag_k)
         self.n_states = int(n_states or model.n_states)
         self.m = self.atoms0.get_masses()
 
@@ -229,7 +235,7 @@ class PhotoSurface:
 
 # ------------------------------------------------------------------------------------------------ Wigner sampling
 def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005, temperature=0.0, modes='model', frac_min=0.05,
-                    zpe_scale=1.0, max_cm=None):
+                    zpe_scale=1.0, max_cm=None, out_of_plane=False):
     """n geometries and velocities from the harmonic Wigner distribution of S0 at its minimum R0.
 
     Each sampled mode j gets independent Gaussian Q_j, P_j (mass-weighted) with
@@ -239,6 +245,9 @@ def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005, temperature=0.0, 
     fictitious and could leak into the reaction). modes = 'all': every mode above min_cm.
     max_cm: modes above this frequency start at rest too (e.g. the C-H stretches of a model that describes
     them, so that runs with and without the CH2 coordinates sample the same skeletal zero-point motion).
+    out_of_plane: also sample the two out-of-plane (a'') modes, CH2 twist and wag, above min_cm. Their curvature
+    comes from the restraints only (twist_k, wag_k of PhotoSurface), so they are left at rest by 'model'; with this
+    flag the trajectories start non-planar, as the real zero-point motion has it.
     zpe_scale < 1 scales the energy in every sampled mode (both widths by sqrt(zpe_scale)): a reduced-zero-point
     start, the usual test for zero-point leakage in classical trajectories.
     Returns positions (n, 5, 3), velocities (n, 5, 3) A/fs, all frequencies (cm-1), the model fraction of each
@@ -248,8 +257,9 @@ def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005, temperature=0.0, 
     frac = ps.mode_fractions(R0, V, lam)
     m = np.repeat(ps.m, 3)
     keep = nu > min_cm
+    oop = np.array([np.sum(V[2::3, j] ** 2) for j in range(V.shape[1])])   # share of z (out-of-plane) motion
     if modes == 'model':
-        keep &= frac > frac_min
+        keep &= (frac > frac_min) | ((oop > 0.5) if out_of_plane else False)
     if max_cm:
         keep &= nu < float(max_cm)
     vib = np.where(keep)[0]
@@ -269,7 +279,7 @@ def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005, temperature=0.0, 
     vel = (Pm @ L.T).reshape(n, 5, 3)
     return {'positions': pos, 'velocities': vel, 'freq_cm': nu, 'model_fraction': frac, 'sampled_cm': nu[vib],
             'zpe_eV': float(0.5 * np.sum(nu[vib]) / EV_CM * float(zpe_scale)), 'zpe_scale': float(zpe_scale),
-            'temperature_K': float(temperature or 0.0),
+            'temperature_K': float(temperature or 0.0), 'out_of_plane_fraction': oop,
             'modes': modes}
 
 

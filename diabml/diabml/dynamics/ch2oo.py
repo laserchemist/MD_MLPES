@@ -56,7 +56,7 @@ def ch2oo_atoms(**geometry):
 
 
 def reduced_restraints(surface, positions, free=('r_OO', 'a_COO', 'r_CO'), k_bond=30.0, k_angle=4.0, k_dihedral=1.0,
-                       damp_dihedral=False):
+                       damp_dihedral=False, twist_k=None, wag_k=None):
     """Wrap a reduced CH2OO surface with stiff harmonic restraints on everything the model does not describe.
     With a_HCO (or r_CH) among the model's coordinates the symmetric CH2 motion is free and only the difference
     between the two angles (bonds) is restrained.
@@ -73,6 +73,15 @@ def reduced_restraints(surface, positions, free=('r_OO', 'a_COO', 'r_CO'), k_bon
     to 2k (seen in photodissociation trajectories). The damped term is smooth there and equals the plain one (value,
     gradient and Hessian) at the reference geometry. Off by default so that existing runs reproduce.
 
+    twist_k, wag_k (eV/rad^2): set the out-of-plane curvatures of the CH2 group separately, instead of one k_dihedral
+    for each H-C-O1-O2 dihedral. With D1, D2 the two dihedrals' displacements from planar, the twist moves both the
+    same way (D1 = D2 = t: CH2 rotating about the C-O bond) and the wag opposite ways (D1 = -D2 = w: the two H atoms
+    leaving the plane on opposite sides). The terms
+        a (1 - cos D1) + a (1 - cos D2) + b (1 - cos(D1 - D2)),   a = twist_k / 2,   b = (wag_k - twist_k) / 4
+    give curvature twist_k along t and wag_k along w, and stay periodic and smooth at any geometry. The default
+    restraint is twist_k = wag_k = 2 k_dihedral. twist_k = 0 makes the CH2 rotation about C-O free (only the wag
+    is held). Damped by sin^2(C-O1-O2) like the dihedral terms when damp_dihedral is set. Either one alone takes
+    the other's default value.
     Why restraints and not ase.constraints.FixInternals: with velocity Verlet the latter does not conserve energy
     for these coordinates (hundreds of meV in tests), which would hide real problems of the surface."""
     if 'r_OO' not in free:
@@ -89,6 +98,17 @@ def reduced_restraints(surface, positions, free=('r_OO', 'a_COO', 'r_CO'), k_bon
                ((float(_dihedral(*(R0[i] for i in d))),
                  float(torch.sin(torch.deg2rad(_angle(*(R0[i] for i in d[1:])))) ** 2))
                 if damp_dihedral else float(_dihedral(*(R0[i] for i in d)))), k_dihedral) for d in dihedrals])
+    if twist_k is not None or wag_k is not None:
+        kt = 2.0 * k_dihedral if twist_k is None else float(twist_k)
+        kw = 2.0 * k_dihedral if wag_k is None else float(wag_k)
+        dih = [t for t in terms if t[0].startswith('dihedral')]
+        terms = [t for t in terms if not t[0].startswith('dihedral')]
+        terms += [(kind, idx, x0, 0.5 * kt) for kind, idx, x0, _ in dih]
+        if abs(kw - kt) > 0:
+            (k1, i1, x1, _), (_, i2, x2, _) = dih
+            p1, p2 = (x1[0], x2[0]) if k1 == 'dihedral_damped' else (x1, x2)
+            s2 = x1[1] if k1 == 'dihedral_damped' else None
+            terms.append(('dihedral_pair', (i1, i2), (p1 - p2, s2), 0.25 * (kw - kt)))
     if 'r_CH' in free:
         terms.append(('bond_diff', ((C, H1), (C, H2)), float(torch.linalg.norm(R0[H1] - R0[C]) -
                                                              torch.linalg.norm(R0[H2] - R0[C])), k_bond))
@@ -129,6 +149,10 @@ class RestrainedSurface:
             elif kind == 'dihedral_damped':
                 s2 = torch.sin(torch.deg2rad(_angle(*(R[i] for i in idx[1:])))) ** 2
                 U = U + k * s2 / x0[1] * (1 - torch.cos(_dihedral(*(R[i] for i in idx)) - x0[0]))
+            elif kind == 'dihedral_pair':
+                d1, d2 = idx
+                f = 1.0 if x0[1] is None else torch.sin(torch.deg2rad(_angle(*(R[i] for i in d1[1:])))) ** 2 / x0[1]
+                U = U + k * f * (1 - torch.cos(_dihedral(*(R[i] for i in d1)) - _dihedral(*(R[i] for i in d2)) - x0[0]))
             else:
                 U = U + k * (1 - torch.cos(_dihedral(*(R[i] for i in idx)) - x0))
         return U

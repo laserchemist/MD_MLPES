@@ -70,6 +70,7 @@ UV band (see diabml/workflow/uv.py and uv_parallel.py; docs/uv_workflow.md):
     python -m diabml.workflow.ch2oo uv_fc_check RUN --jobs 6 --orca DIR   # ORCA: bright gap at larger CAS/basis, EOM
     python -m diabml.workflow.ch2oo uv_band9 RUN --jobs 12 --orca DIR     # ORCA: ab initio band, 9-D vs 3-mode Wigner
     python -m diabml.workflow.ch2oo uv_ch2_force RUN --jobs 12 --orca DIR # ORCA: CH2 forces along FSSH vs restraints
+    python -m diabml.workflow.ch2oo uv_twist RUN --jobs 12 --orca DIR     # ORCA: CH2 twist / wag curvature per state
     python -m diabml.workflow.ch2oo uv_band_close RUN --jobs 6 --orca DIR # band moments vs Ting, f reweighting, QZ points
     python -m diabml.workflow.ch2oo uv_exit_check RUN                   # models vs ab initio C-O force along FSSH paths
     python -m diabml.workflow.ch2oo uv_wavepacket RUN --jobs 2          # 3-D wavepacket: spectrum, quantum TKER
@@ -1603,7 +1604,7 @@ figcaption,.src{{color:var(--muted);font-size:14px}} pre{{background:var(--panel
 
 # ------------------------------------------------------------------------------------------------ cli
 STAGES = ['init', 'refs', 'status', 'ladder', 'nacs', 'propose', 'compute', 'merge', 'train', 'figures', 'tables',
-          'report', 'production', 'explore', 'fill', 'audit', 'repair', 'track', 'dipoles', 'dipole_fit', 'ir', 'gs_grid', 'vib_levels', 'method_cut', 'ir_replot', 'freeze', 'shell', 'shell_check', 'well9d', 'well9d_fit', 'well9d_tz', 'well9d_vpt2', 'well9d_dipole', 'well9d_vci', 'well9d_bands', 'well9d_isotopes', 'well9d_compare', 'rpmd9d', 'rpmd_plan', 'dynamics_report', 'rpmd_check', 'well9d_extend', 'vci_report', 'uv_states', 'tdm', 'tdm_fit', 'uv_spectrum', 'uv_pimd', 'uv_fssh', 'uv_fc_check', 'uv_band9', 'uv_ch2_force', 'uv_band_close', 'uv_exit_check', 'uv_wavepacket', 'uv_fssh3', 'ch2_lift', 'ch2_sample', 'all']
+          'report', 'production', 'explore', 'fill', 'audit', 'repair', 'track', 'dipoles', 'dipole_fit', 'ir', 'gs_grid', 'vib_levels', 'method_cut', 'ir_replot', 'freeze', 'shell', 'shell_check', 'well9d', 'well9d_fit', 'well9d_tz', 'well9d_vpt2', 'well9d_dipole', 'well9d_vci', 'well9d_bands', 'well9d_isotopes', 'well9d_compare', 'rpmd9d', 'rpmd_plan', 'dynamics_report', 'rpmd_check', 'well9d_extend', 'vci_report', 'uv_states', 'tdm', 'tdm_fit', 'uv_spectrum', 'uv_pimd', 'uv_fssh', 'uv_fc_check', 'uv_band9', 'uv_ch2_force', 'uv_band_close', 'uv_exit_check', 'uv_wavepacket', 'uv_fssh3', 'ch2_lift', 'ch2_sample', 'uv_twist', 'all']
 
 
 def main(argv=None):
@@ -1644,7 +1645,7 @@ def main(argv=None):
         sys.exit('explore belongs to active-learning runs: make one with --template explore')
     if a.stage in ('propose', 'compute', 'merge', 'fill') and not active_run:
         sys.exit(f'{a.stage} belongs to active-learning runs: make one with --template active ([active] enabled = true)')
-    from . import active, audit, dipoles, explore, fill, ir, production, repair, track, vib_levels, gs_grid, method_cut, shell, uv_fc_check, uv_band9, uv_ch2_force, uv_band_close, uv_exit_check, uv_wavepacket, ch2_free
+    from . import active, audit, dipoles, explore, fill, ir, production, repair, track, vib_levels, gs_grid, method_cut, shell, uv_fc_check, uv_band9, uv_ch2_force, uv_band_close, uv_exit_check, uv_wavepacket, ch2_free, uv_twist
     from . import well9d, vci9, vci_report, isotopes9, compare9, rpmd9, dynamics_report, rpmd_check, extend9
     from . import uv, uv_dyn
     for st in todo:
@@ -1693,6 +1694,7 @@ def main(argv=None):
          'uv_fc_check': lambda: uv_fc_check.stage_uv_fc_check(run, a.jobs, a.orca),
          'uv_band9': lambda: uv_band9.stage_uv_band9(run, a.jobs, a.orca),
          'uv_ch2_force': lambda: uv_ch2_force.stage_uv_ch2_force(run, a.jobs, a.orca),
+         'uv_twist': lambda: uv_twist.stage_uv_twist(run, a.jobs, a.orca),
          'uv_band_close': lambda: uv_band_close.stage_uv_band_close(run, a.jobs, a.orca),
          'uv_exit_check': lambda: uv_exit_check.stage_uv_exit_check(run),
          'uv_wavepacket': lambda: uv_wavepacket.stage_uv_wavepacket(run, a.jobs),

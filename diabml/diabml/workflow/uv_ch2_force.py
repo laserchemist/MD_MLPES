@@ -90,13 +90,14 @@ def rerun_frames(ps, R0, V0, state, seed, dc, times, r_max):
     return out, {'t_end': float(o['t_end']), 'n_hops': len(o['hops']), 'outcome': o['outcome']}
 
 
-def displacements(X, h_bond, h_angle, h_oop, out_of_plane=True):
+def displacements(X, h_bond, h_angle, h_oop, out_of_plane=True, in_plane=True, oop_steps=(1,)):
     """[(label, X', kind)] for one frame X (9 internal coordinates, A and degrees): 'c' the frame (symmetric run),
-    '<coord>_p'/'_m' in-plane +-h, and with out_of_plane 'o' (the frame, no symmetry), 'twist', 'wag' (+h)."""
+    with in_plane '<coord>_p'/'_m' +-h, and with out_of_plane 'o' (the frame, no symmetry), 'twist', 'wag' (+h)
+    and for each further multiple n in oop_steps 'twist<n>', 'wag<n>' (+n h)."""
     from ..geometry import NINE
     X = np.asarray(X, float)
     jobs = [('c', X.copy(), 'sym')]
-    for n in IN_PLANE:
+    for n in (IN_PLANE if in_plane else ()):
         j = NINE.index(n)
         h = h_bond if n.startswith('r_') else h_angle
         for sg, tag in ((1, 'p'), (-1, 'm')):
@@ -105,12 +106,17 @@ def displacements(X, h_bond, h_angle, h_oop, out_of_plane=True):
             jobs.append((f'{n}_{tag}', Y, 'sym'))
     if out_of_plane:
         jobs.append(('o', X.copy(), 'nosym'))
-        for name, (a, b) in OUT_OF_PLANE.items():
-            Y = X.copy()
-            Y[7] += a * h_oop
-            Y[8] += b * h_oop
-            jobs.append((name, Y, 'nosym'))
+        for n_ in oop_steps:
+            for name, (a, b) in OUT_OF_PLANE.items():
+                Y = X.copy()
+                Y[7] += a * h_oop * n_
+                Y[8] += b * h_oop * n_
+                jobs.append((_oop_label(name, n_), Y, 'nosym'))
     return jobs
+
+
+def _oop_label(name, n):
+    return name if n == 1 else f'{name}{int(n)}'
 
 
 def _step(n, h_bond, h_angle):
@@ -141,13 +147,16 @@ def model_values(ps, frame_jobs, n_states, h_bond, h_angle, h_oop):
         e0 = E[ix['c'], s]
         d = {'g': {}, 'k': {}, 'k_oop': {}}
         for n in IN_PLANE:
+            if f'{n}_p' not in ix:
+                continue
             _, hr = _step(n, h_bond, h_angle)
             ep, em = E[ix[f'{n}_p'], s], E[ix[f'{n}_m'], s]
             d['g'][n] = (ep - em) / (2 * hr)
             d['k'][n] = (ep + em - 2 * e0) / hr ** 2
         for m in OUT_OF_PLANE:
-            if m in ix:
-                d['k_oop'][m] = 2 * (E[ix[m], s] - e0) / np.radians(h_oop) ** 2
+            for lab in [l for l in ix if l == m or (l.startswith(m) and l[len(m):].isdigit())]:
+                n_ = int(lab[len(m):] or 1)
+                d['k_oop'][lab] = 2 * (E[ix[lab], s] - e0) / np.radians(h_oop * n_) ** 2
         out.append(d)
     return out, E[ix['c']]
 
@@ -183,16 +192,21 @@ def ab_initio_values(res, nroots, nroots_oop, level, h_bond, h_angle, h_oop, mat
             free.remove(j)
             amap.append(j)
             mis.append(float(rel_o[j] - rel_c[s]))
-        info = {'aprime_roots_nosym': amap, 'match_error_eV': mis}
+        info = {'aprime_roots_nosym': amap, 'match_error_eV': mis,
+                # the other no-symmetry roots are A'': their energies relative to S0 (the twist and wag mix them
+                # with the A' states at first order, which lowers the A' curvature by 2 |lambda|^2 / gap)
+                'a2prime_rel_eV': [float(rel_o[j]) for j in range(len(eo)) if j not in amap]}
         for s in range(nroots):
             if abs(mis[s]) > match_tol:
                 continue
-            for m in OUT_OF_PLANE:
-                ed = E.get(m)
+            for lab in [l for l in E if any(l == m or (l.startswith(m) and l[len(m):].isdigit())
+                                            for m in OUT_OF_PLANE)]:
+                ed = E.get(lab)
                 if ed is None:
                     continue
+                n_ = int(''.join(c for c in lab if c.isdigit()) or 1)
                 j = int(np.argmin(np.abs(ed - eo[amap[s]])))
-                out[s]['k_oop'][m] = 2 * (ed[j] - eo[amap[s]]) / np.radians(h_oop) ** 2
+                out[s]['k_oop'][lab] = 2 * (ed[j] - eo[amap[s]]) / np.radians(h_oop * n_) ** 2
     return out, e0, info
 
 
@@ -209,6 +223,7 @@ def run_force_test(ps, frames, wd, exe, spec, opts, log=print):
     nroots, nroots_oop = int(spec['nroots']), int(opts['nroots_oop'])
     hb, ha, ho = float(opts['h_bond']), float(opts['h_angle']), float(opts['h_oop'])
     oop, level = bool(opts['out_of_plane']), str(opts['level'])
+    inp, steps = bool(opts.get('in_plane', True)), tuple(int(n) for n in (opts.get('oop_steps') or (1,)))
     maxcore, kw, jobs = int(opts['maxcore']), str(opts.get('keywords') or ''), int(opts['jobs'])
     spec_s = dict(spec)
     spec_n = dict(spec, symmetry=None, wfnsym=None, nroots=nroots_oop)
@@ -218,7 +233,7 @@ def run_force_test(ps, frames, wd, exe, spec, opts, log=print):
         X = ch2oo_internal9(fr['R'][None])[0]
         X[7:] = 0.0                                          # planar trajectories: exact zeros, not 1e-14 noise
         fr['X'] = X
-        fr['jobs'] = displacements(X, hb, ha, ho, oop)
+        fr['jobs'] = displacements(X, hb, ha, ho, oop, inp, steps)
         for lab, Y, kind in fr['jobs']:
             plan.append((i, lab, Y, kind))
     nm = lambda i, lab: f'g{i:03d}_{lab}'

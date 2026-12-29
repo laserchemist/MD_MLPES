@@ -337,6 +337,33 @@ neared 0 for single trajectories).
 
 ### Tests
 
-`python3 -m pytest tests/test_ch2free.py -q` (10 tests, ~2 s): lifting, the asymptote fit (exact on a known
+`python3 -m pytest tests/test_ch2free.py -q` (12 tests, ~5 s): lifting, the asymptote fit (exact on a known
 quadratic, differentiable, saved and loaded), the fallback, CH2 draws, farthest-point selection, the asymptote
 block, and a 5-D model on the restrained surface (only the CH2 differences restrained).
+Also: the twist/wag restraint curvatures and the out-of-plane Wigner modes (section 9).
+
+## 9. The CH2 twist (after package 4)
+
+**Why.** With the symmetric CH2 free (package 4) the TKER at 389 nm fell from 6,420 to 5,121 cm-1 (3-seed means),
+still ~1,300 above experiment (3,800). The dynamics still hold the CH2 out-of-plane motion with one restraint,
+2 eV/rad^2 on the twist (both H atoms rotating about the C-O bond the same way) and on the wag (opposite ways), the
+same on every state, and every trajectory starts exactly planar, so neither motion can take energy. The force test
+found the bright state's ab initio twist curvature near zero (median -0.2 to +0.5 eV/rad^2) at all O-O distances.
+
+**Two parts, run together** (`bash examples/closeout/run_closeout.sh twistall`, ~1 h):
+
+| phase | what | output |
+|---|---|---|
+| `twist` | stage `uv_twist` in 37_uv_ch2free_s1: SA-CASSCF + QD-NEVPT2 twist and wag curvature of every A' state at 5 and 10 deg, without symmetry (A'' states seen too), on 108 grid points (r_OO 1.30-3.60 x a_COO 105/117.7/130 x r_CO 1.22/1.28/1.36, CH2 at reference) + ~45 frames along 6 trajectories; ~900 ORCA runs | results/uv_twist.json, tables/uv_twist.csv, figures/UVTW_twist.png |
+| `twistsweep` | runs 38_twist_k{2,1,0p5,0}_s{0,1,2} (setup_twist.py): copies of the 37 runs with twist and wag zero-point motion (`sample_out_of_plane`) and twist curvature 2 / 1 / 0.5 / 0 eV/rad^2 on every state (`twist_k`; wag 2.0); 300 trajectories at 389 and 417 nm | results/uv_fssh.json per run |
+
+`[uv_dyn]` options: `twist_k`, `wag_k` (eV/rad^2; negative = the old dihedral restraints), `sample_out_of_plane`.
+The terms `a (1 - cos D1) + a (1 - cos D2) + b (1 - cos(D1 - D2))` (D1, D2 the H-C-O-O dihedral displacements,
+a = twist_k / 2, b = (wag_k - twist_k) / 4) give exactly these curvatures and reduce to the old restraints at
+2 / 2. twist_k = 0 leaves the CH2 free to rotate about C-O.
+
+**Reading.** k = 2.0 with zero-point motion against the 37 run (planar start) isolates the zero-point effect;
+k = 2 -> 0 shows how much TKER a soft twist can take. If even k = 0 leaves TKER far above 3,800 cm-1, the twist is
+ruled out as well. `uv_twist` says which k the ab initio surface has, state by state: a curvature that is small
+everywhere is represented by the sweep; one that turns negative only where an A'' state comes close needs the A''
+states in the dynamics (the non-planar surface).

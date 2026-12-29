@@ -225,3 +225,45 @@ def test_parse_orca_qd_table_without_irrep_column(tmp_path):
     (tmp_path / 'x.out').write_text(t)
     r = AU.parse_orca(tmp_path / 'x.out', 3)
     assert r['qd'] == [-189.075480, -189.075481, -189.075482]
+
+
+def test_uv_twist_grid_with_mock_orca(tmp_path, monkeypatch):
+    """uv_twist: grid frames, no-symmetry runs only at twist / wag of h and 2h (no in-plane displacements), the
+    curvature table and its summary. The mock energy depends on the distance from the origin (O1), and the twist and
+    wag rotate the H atoms about the C-O1 axis through the origin, so every curvature is exactly zero."""
+    pytest = __import__('pytest')
+    pytest.importorskip('ase')
+    import json
+    import os
+    from pathlib import Path
+    from diabml.workflow import uv_twist as T
+    st = _Stub()
+    ps = P.PhotoSurface(st, st.meta['coord_names'], st.meta['fixed_coordinates'])
+    cf = {'grid_r_OO': [1.35, 2.5], 'grid_a_COO': [117.7], 'grid_r_CO': [1.27]}
+    fr = T.grid_frames(cf)
+    assert len(fr) == 2 and fr[0]['source'] == 'grid' and fr[0]['state'] == -1
+    data = Path(__file__).parent / 'data'
+    monkeypatch.setenv('MOCK_ORCA_GEOM', '1')
+    monkeypatch.setenv('MOCK_ORCA_TABLE', str(tmp_path / 'empty.json'))
+    (tmp_path / 'empty.json').write_text('{}')
+    os.chmod(data / 'mock_orca.py', 0o755)
+    spec = {'ncas': 6, 'nelecas': 8, 'nroots': 4, 'basis': 'cc-pVDZ', 'symmetry': 'Cs', 'wfnsym': "A'",
+            'max_cycle': 100}
+    opts = {'nel': 8, 'norb': 6, 'basis': 'cc-pVDZ', 'nroots_oop': 4, 'h_bond': 0.01, 'h_angle': 1.0, 'h_oop': 5.0,
+            'out_of_plane': True, 'in_plane': False, 'oop_steps': [1, 2], 'level': 'qd', 'maxcore': 1000,
+            'keywords': '', 'jobs': 3, 'timeout_s': 60}
+    _, recs = __import__('diabml.workflow.uv_ch2_force', fromlist=['x']).run_force_test(
+        ps, fr, tmp_path / 'wd', (data / 'mock_orca.py').resolve(), spec, opts, log=lambda *a: None)
+    names = sorted(p.stem for p in (tmp_path / 'wd').glob('g000_*.inp'))
+    assert names == ['g000_c', 'g000_o', 'g000_twist', 'g000_twist2', 'g000_wag', 'g000_wag2']
+    for rec in recs:
+        rec['source'] = 'grid'
+    rows = T._table(recs, [1, 2])
+    assert len(rows) == 8
+    for r in rows:
+        for k in ('k_ab_twist', 'k_ab_twist2', 'k_ab_wag', 'k_ab_wag2'):
+            assert abs(r[k]) < 1e-3, (k, r[k])
+        assert r['k_model_twist'] > 1.0                       # the dynamics' restraint
+    s = T.summarize(rows)
+    assert s['grid']['1.2-1.5']['S1']['twist']['median'] == pytest.approx(0.0, abs=1e-3)
+    json.dumps(s)

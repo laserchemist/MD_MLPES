@@ -172,3 +172,71 @@ def test_wigner_max_cm_leaves_high_modes_at_rest():
     cut = wigner_ensemble(ps, R0, 4, np.random.default_rng(0), modes='all', max_cm=2000.0)
     assert all(v < 2000.0 for v in cut['sampled_cm'])
     assert len(cut['sampled_cm']) < len(full['sampled_cm']) and cut['zpe_eV'] < full['zpe_eV']
+
+
+def _twist_wag(R, t=0.0, w=0.0):
+    """R with the two H atoms rotated about the C-O1 axis by t + w (H1) and t - w (H2) radians."""
+    R = np.array(R, float)
+    ax = (R[1] - R[0]) / np.linalg.norm(R[1] - R[0])
+    for h, ang in ((3, t + w), (4, t - w)):
+        v = R[h] - R[0]
+        R[h] = R[0] + (v * np.cos(ang) + np.cross(ax, v) * np.sin(ang) + ax * (ax @ v) * (1 - np.cos(ang)))
+    return R
+
+
+def test_twist_and_wag_restraint_curvatures():
+    """twist_k / wag_k set the out-of-plane CH2 curvatures; equal to 2 k_dihedral they reproduce the old terms."""
+    from diabml.dynamics.ch2oo import ch2oo_atoms, reduced_restraints, RestrainedSurface
+    R0 = ch2oo_atoms().positions
+    Rt = lambda R: torch.tensor(R, dtype=torch.float64)
+
+    def curv(surf, **kw):
+        h = 0.02
+        e = [float(surf.restraint_energy(Rt(_twist_wag(R0, **{k: v * s * h for k, v in kw.items()})))) for s in (-1, 0, 1)]
+        return (e[0] + e[2] - 2 * e[1]) / h ** 2
+
+    for damp in (False, True):
+        old = RestrainedSurface(_Dummy(), reduced_restraints(_Dummy(), R0, damp_dihedral=damp).terms)
+        same = RestrainedSurface(_Dummy(), reduced_restraints(_Dummy(), R0, damp_dihedral=damp, twist_k=2.0, wag_k=2.0).terms)
+        R = _twist_wag(R0, t=0.3, w=-0.2)
+        assert np.isclose(float(old.restraint_energy(Rt(R))), float(same.restraint_energy(Rt(R))))
+        new = RestrainedSurface(_Dummy(), reduced_restraints(_Dummy(), R0, damp_dihedral=damp, twist_k=0.5, wag_k=6.0).terms)
+        assert np.isclose(curv(new, t=1), 0.5, rtol=0.02) and np.isclose(curv(new, w=1), 6.0, rtol=0.02)
+        free = RestrainedSurface(_Dummy(), reduced_restraints(_Dummy(), R0, damp_dihedral=damp, twist_k=0.0).terms)
+        assert abs(float(free.restraint_energy(Rt(_twist_wag(R0, t=1.0))))) < 1e-10     # free CH2 rotation
+        from diabml.dynamics.photo import _restraint_batch
+        P = Rt(np.stack([R, _twist_wag(R0, t=-0.4, w=0.1)]))
+        assert np.allclose(_restraint_batch(P, new.terms).numpy(), [float(new.restraint_energy(p)) for p in P])
+
+
+class _Dummy:
+    n_states = 1
+
+
+class _Harmonic5:
+    """A 2x2 diagonal 'matrix' harmonic in the five CH2OO coordinates (eV; A and degrees), for sampling tests."""
+    n_states = 2
+    x0 = torch.tensor([1.35, 117.7, 1.27, 1.08, 120.0], dtype=torch.float64)
+    k = torch.tensor([30.0, 0.003, 50.0, 30.0, 0.002], dtype=torch.float64)
+
+    def matrix_t(self, X):
+        X = torch.as_tensor(X, dtype=torch.float64).reshape(-1, 5)
+        e = 0.5 * (self.k * (X - self.x0) ** 2).sum(-1)
+        return torch.diag_embed(torch.stack([e, e + 3.0], -1))
+
+    def matrix(self, X):
+        X = torch.as_tensor(X, dtype=torch.float64)
+        return self.matrix_t(X)[0] if X.ndim == 1 else self.matrix_t(X)
+
+
+def test_wigner_out_of_plane_modes_start_non_planar():
+    from diabml.dynamics.photo import PhotoSurface, wigner_ensemble
+    from diabml.models import CDNN
+    ps = PhotoSurface(_Harmonic5(), W.AXES, {}, n_states=2, twist_k=1.0, wag_k=4.0)
+    R0 = ps.minimize()
+    flat = wigner_ensemble(ps, R0, 6, np.random.default_rng(0))
+    ens = wigner_ensemble(ps, R0, 6, np.random.default_rng(0), out_of_plane=True)
+    extra = sorted(set(np.round(ens['sampled_cm'], 3)) - set(np.round(flat['sampled_cm'], 3)))
+    oop = {round(float(v), 3): f for v, f in zip(ens['freq_cm'], ens['out_of_plane_fraction'])}
+    assert len(extra) == 2 and all(oop[v] > 0.5 for v in extra)         # the twist and the wag
+    assert np.abs(ens['positions'][:, 3:, 2] - flat['positions'][:, 3:, 2]).max() > 1e-3
