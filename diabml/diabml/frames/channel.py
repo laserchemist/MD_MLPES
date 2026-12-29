@@ -63,7 +63,12 @@ class AsymptoteTable:
     form = 'linear' (tables saved before the spline existed): linear between knots and constant outside. Its force
            jumps at every knot and vanishes beyond the last one."""
 
-    def __init__(self, knots, vals, j=None, extra=(), form='spline', curv_min=20.0):
+    def __init__(self, knots, vals, j=None, extra=(), form='spline', curv_min=20.0, quad=None):
+        # quad (optional): a quadratic correction in further fragment coordinates, added to every tabulated
+        # structure before `extra` (see QUAD_FEATURES / set_quad). Used for the free CH2 group of CH2OO: the
+        # CH2O fragment energy depends on r_CH and a_HCO as well as on r_CO, also when O is far away.
+        self.quad = None if quad is None else {k: (list(v) if isinstance(v, (list, tuple, np.ndarray)) else v)
+                                               for k, v in quad.items()}
         self.knots = np.atleast_1d(np.asarray(knots, float))
         self.vals = np.atleast_2d(np.asarray(vals, float))
         self.j = j
@@ -131,9 +136,37 @@ class AsymptoteTable:
         where = torch.where if is_t else np.where
         return where(lo, left, where(hi, right, inner))
 
+    # ------------------------------------------------------------------ quadratic correction (free CH2)
+    @staticmethod
+    def quad_features(coords, cols, center, scale, xp=np):
+        """Features of the quadratic correction: z_a = (x_a - center_a) / scale_a for the coordinate columns in
+        cols (for CH2OO r_CH, a_HCO and r_CO), then every z_a and every product z_a z_b (a <= b): a full quadratic,
+        cross terms such as r_CH x r_CO included, and zero with zero slope at the centre. numpy or torch."""
+        is_t = xp is torch
+        Z = [(coords[:, c] - float(m)) / float(s) for c, m, s in zip(cols, center, scale)]
+        F = list(Z) + [Z[a] * Z[b] for a in range(len(Z)) for b in range(a, len(Z))]
+        return torch.stack(F, 1) if is_t else np.stack(F, 1)
+
+    def _quad(self, coords, xp):
+        q = self.quad
+        F = self.quad_features(coords, q['cols'], q['center'], q['scale'], xp)
+        C = torch.as_tensor(np.asarray(q['coef'], float), dtype=coords.dtype) if xp is torch \
+            else np.asarray(q['coef'], float)
+        return F @ C                                           # (N, n_tabulated structures)
+
+    def set_quad(self, cols, center, scale, coef, info=None):
+        """Install the quadratic correction: coef (n_features, n_tabulated structures) for quad_features."""
+        self.quad = {'cols': [int(c) for c in cols], 'center': [float(v) for v in center],
+                     'scale': [float(v) for v in scale], 'coef': np.asarray(coef, float).tolist(),
+                     'info': info or {}}
+        return self
+
     def __call__(self, coords):
         is_t = isinstance(coords, torch.Tensor)
         base = self._base_torch(coords) if is_t else self._base_np(np.atleast_2d(coords))
+        if self.quad is not None:
+            base = base + self._quad(coords if is_t else np.atleast_2d(np.asarray(coords, float)),
+                                     torch if is_t else np)
         cols = [base[:, s] for s in range(base.shape[1])]
         for i, src, off in self.extra:
             val = sum(cols[c] for c in src) / len(src) + off
@@ -145,13 +178,14 @@ class AsymptoteTable:
 
     def spec(self):
         return {'type': 'AsymptoteTable', 'knots': self.knots.tolist(), 'vals': self.vals.tolist(), 'j': self.j,
-                'extra': [list(e) for e in self.extra], 'form': self.form, 'curv_min': self.curv_min}
+                'extra': [list(e) for e in self.extra], 'form': self.form, 'curv_min': self.curv_min,
+                **({'quad': self.quad} if self.quad is not None else {})}
 
     @classmethod
     def from_spec(cls, d):
         # tables saved before 'form' existed are linear: keep loading them exactly as they were trained
         return cls(d['knots'], d['vals'], d['j'], d.get('extra', ()), form=d.get('form', 'linear'),
-                   curv_min=d.get('curv_min', 20.0))
+                   curv_min=d.get('curv_min', 20.0), quad=d.get('quad'))
 
 
 class ChannelFrame(Frame):

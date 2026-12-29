@@ -1,4 +1,4 @@
-# CH2OO UV close-out: run manual for work packages 1-3
+# CH2OO UV close-out: run manual for work packages 1-4
 
 This manual covers the code that implements the first three work packages of the UV wrap-up plan
 (the plan document "CH2OO UV: wrap-up plan", December 2026). Each package answers one question:
@@ -244,3 +244,84 @@ python3 -m pytest tests/test_closeout.py -v       # ~1 min: DVRs, Jacobi mapping
                                                  # flux (P_diss = 1 on a toy model), 3-atom FSSH energy conservation,
                                                  # band moments, X^-3 extrapolation, exit-check slopes
 ```
+
+## 8. Package 4: free the symmetric CH2 group (5-D surface)
+
+**Why.** After packages 1-3 the recoil energy (TKER) is still about 1.5 times the measured one (5,880 against
+3,800 cm-1 at 389 nm with the best exit-channel model). The quantum wavepacket gives the same excess as classical
+trajectories, so it is in the surface. The CH2 force test (`uv_ch2_force`) on the package-2 trajectories puts the
+missing energy sink in the CH2 group, and almost all of it in the **symmetric** motions: the mean C-H bond and the
+mean H-C-O angle carry 0.04 eV of reorganization energy near Franck-Condon and about 0.14 eV beyond r_OO 2.2 A,
+while the CH2 rock and antisymmetric stretch carry under 0.01 eV. Package 4 adds those two coordinates (`r_CH`,
+`a_HCO`, both H atoms moved together, so the molecule stays planar and Cs). The restrained photodissociation
+surface already frees exactly these motions when a model has them; only the bond and angle *differences* and the
+out-of-plane dihedrals stay restrained.
+
+**Not covered:** the out-of-plane CH2 twist. Its ab initio curvature is negative at 21 of 55 trajectory frames
+(down to -5.6 eV/rad^2), but the mean is near zero and including it breaks the Cs symmetry (A' and A'' states mix,
+more diabats). That is the non-planar "stage B" surface, not this package.
+
+### Running it (Mac, about 4 hours, ORCA)
+
+```bash
+cd ~/Documents/Research/MD_MLPES/diabml
+git pull origin claude/project-thread-sf96a3
+bash examples/closeout/run_closeout.sh p4         # = p4build (~1.5 h) then p4uv (~2.5 h)
+# or in two steps:
+bash examples/closeout/run_closeout.sh p4build    # 36_ch2free: lift, sample, ORCA, merge, train (~1.5 h)
+bash examples/closeout/run_closeout.sh p4uv       # 37_uv_ch2free_s0/1/2: spectrum, FSSH, CH2 force test
+bash examples/closeout/run_closeout.sh status
+```
+
+`p4build` creates the run folders on first use (`examples/closeout/setup_package4.py runs --orca ORCA`), then runs
+in `runs/36_ch2free`:
+
+| stage | what it does | time |
+|---|---|---|
+| `ch2_lift` | writes `data/lifted/`: the 1,662 points of 33_exit2 with r_CH = 1.08 A and a_HCO = 120 deg as columns (every old point was computed there), and the same for its couplings and ORCA orbital library; run 28's UV data (refs + row-aligned transition dipoles) into `data/lifted/uv/` | seconds |
+| `refs`, `ladder` | as in any active run (`[refs] file = "data/lifted/refs.npz"`) | seconds |
+| `ch2_sample` | reruns 40 dissociating trajectories per wavelength of 34_uv_exit2_s2 with positions; at each frame (every 3 fs, r_OO <= 4 A) and at 400 Wigner geometries draws 3 CH2 geometries (Gaussian around a centre that moves from reactant CH2 to H2CO CH2 with r_OO, or uniform in r_CH 0.98-1.22 A x a_HCO 104-136 deg); farthest-point selection to 800 (100 of them from the well); plus 96 points at r_OO = 8 A (far r_CO values x 5 r_CH x 5 a_HCO) for the product asymptote | ~5 min |
+| `compute` | ORCA on the ~900 new geometries, 12 jobs, scratch + 2 nearest-orbital starts each (~2,700 runs) | ~1 h |
+| `merge`, `train` | 5-D framed model, 3 seeds, as 33_exit2 (coupling fit, region weight with r_CH/a_HCO widths 0.04 A / 5 deg) | ~25-30 min |
+
+`p4uv` copies the lifted UV data into `37_uv_ch2free_s{0,1,2}/data/`, runs `uv_states`, `tdm_fit`,
+`uv_spectrum` and `uv_fssh` (700 trajectories at 355, 388.86, 417.29 nm) for the three seeds in parallel, then
+`uv_ch2_force` (12 trajectories, ORCA) on each.
+
+### The product asymptote
+
+The frame's learned parts die off with r_OO, so far out the energy is the asymptote table: until now a function of
+r_CO only. With CH2 free that would leave a C-H bond with no restoring force once O has gone. `train` now builds
+the table from the far points at the reference CH2 and fits a quadratic in (r_CH, a_HCO), with cross terms to r_CO,
+to the 96 displaced far points (zero, with zero slope, at the reference CH2, so the 3-D limit is unchanged). The
+train log says:
+
+```
+asymptote: CH2O fragment energy also depends on ['r_CH', 'a_HCO', 'r_CO'] (least squares, 120 far points; rms residual ... meV, smallest curvature ...)
+```
+
+The residuals should be a few meV and the smallest curvature positive. `fallback` or a `WARNING` means the far
+points are missing (then the restraint force constants are used, which is the old behaviour).
+
+### What to look at
+
+- `36_ch2free/logs/compute.log`: how many of the new points converged (`kept`) and the spread of the attempts;
+  `logs/train.log`: test RMSE per state (compare with `33_exit2/logs/train.log`) and the asymptote line above.
+- `37_uv_ch2free_s*/results/uv_fssh.json`: TKER and its fraction at 389/417 nm against 5,880/5,460 cm-1 (package 2,
+  seed 2) and 3,800/3,400 (experiment); `energy_partition` (more energy should now go to H2CO vibration); beta.
+- `37_uv_ch2free_s*/logs/uv_spectrum.log`: the sampled modes now include the CH2 scissor (~1,500 cm-1) and the
+  symmetric C-H stretch (~3,000 cm-1), so the sampled zero-point energy rises by ~0.2 eV. Classical trajectories
+  can leak that into the recoil; if TKER rises instead of falling, rerun `uv_fssh` with `[uv_dyn] zpe_scale = 0.5`
+  as the leakage test.
+- `37_uv_ch2free_s*/results/uv_ch2_force.json`: the CH2 reorganization energy ab initio minus model should drop
+  from ~0.14 eV to near zero for the symmetric coordinates; the C-O gradient error should stay ~1.4 eV/A or better.
+
+**Stopping rule.** Report TKER, beta and the band whatever they are. If the TKER at 389 nm falls below ~4,500 cm-1,
+the symmetric CH2 relaxation is the missing sink; if it barely moves, the remaining excess points to the
+out-of-plane twist (stage B) or to the reference method in the exit channel.
+
+### Tests
+
+`python3 -m pytest tests/test_ch2free.py -q` (8 tests, ~2 s): lifting, the asymptote fit (exact on a known
+quadratic, differentiable, saved and loaded), the fallback, CH2 draws, farthest-point selection, the asymptote
+block, and a 5-D model on the restrained surface (only the CH2 differences restrained).

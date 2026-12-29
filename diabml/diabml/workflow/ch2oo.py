@@ -74,6 +74,8 @@ UV band (see diabml/workflow/uv.py and uv_parallel.py; docs/uv_workflow.md):
     python -m diabml.workflow.ch2oo uv_exit_check RUN                   # models vs ab initio C-O force along FSSH paths
     python -m diabml.workflow.ch2oo uv_wavepacket RUN --jobs 2          # 3-D wavepacket: spectrum, quantum TKER
     python -m diabml.workflow.ch2oo uv_fssh3      RUN --jobs 8          # FSSH of the 3-atom model (same Hamiltonian)
+    python -m diabml.workflow.ch2oo ch2_lift      RUN                   # package 4: 3-D data -> 5-D (free CH2), data/lifted/
+    python -m diabml.workflow.ch2oo ch2_sample    RUN                   # package 4: CH2-displaced points -> data/proposed.npz
     python -m diabml.workflow.ch2oo ir_replot  RUN            # redraw IR3/IR4 and ir.html from the saved spectra
     python -m diabml.workflow.ch2oo vib_levels RUN            # quantum levels on the well polynomial -> RUN/vib_levels.html
 
@@ -645,12 +647,26 @@ def asymptote_table(ref, dE_ion, form='spline', curv_min=20.0):
     r = ref.coords[:, 0]
     far = np.isclose(r, r.max())
     j = ref.coord_names.index('r_CO') if 'r_CO' in ref.coord_names else None
+    # free CH2 (r_CH and/or a_HCO among the coordinates, diabml.workflow.ch2_free): the table is made from the far
+    # points at the reference CH2 geometry, and a quadratic in the CH2 coordinates (and r_CO) is fitted to the rest
+    ch2 = [c for c in ('r_CH', 'a_HCO') if c in ref.coord_names]
+    at_ref = far.copy()
+    rv = _reference_values()
+    for c in ch2:
+        at_ref &= np.isclose(ref.coords[:, ref.coord_names.index(c)], rv[c], atol=1e-6)
+    if ch2 and not at_ref.any():
+        raise SystemExit(f'no reference-data point at the largest r_OO with the reference CH2 geometry '
+                         f'({", ".join(f"{c} = {rv[c]}" for c in ch2)}): cannot build the asymptote table')
     if j is None:
-        knots, vals = [0.0], np.nanmean(ref.energies[far, :4], 0)[None, :]
+        knots, vals = [0.0], np.nanmean(ref.energies[at_ref, :4], 0)[None, :]
     else:
-        knots = np.unique(ref.coords[far, j])
-        vals = np.array([np.nanmean(ref.energies[far & np.isclose(ref.coords[:, j], k), :4], 0) for k in knots])
-    return AsymptoteTable(knots, vals, j=j, extra=[(4, [0, 1, 2], float(dE_ion))], form=form, curv_min=curv_min)
+        knots = np.unique(ref.coords[at_ref, j])
+        vals = np.array([np.nanmean(ref.energies[at_ref & np.isclose(ref.coords[:, j], k), :4], 0) for k in knots])
+    asy = AsymptoteTable(knots, vals, j=j, extra=[(4, [0, 1, 2], float(dE_ion))], form=form, curv_min=curv_min)
+    if ch2:
+        from .ch2_free import fit_asymptote_quad
+        fit_asymptote_quad(asy, ref, far, ch2)
+    return asy
 
 
 def build_frame(run, ref):
@@ -658,6 +674,14 @@ def build_frame(run, ref):
     fc = run.cfg['frame']
     dE = _dE_ion(run)
     asy = asymptote_table(ref, dE, fc.get('asymptote', 'spline'), float(fc.get('asymptote_curv_min', 20.0)))
+    if asy.quad is not None:
+        q = asy.quad['info']
+        msg = (f"asymptote: CH2O fragment energy also depends on {q['names']} ({q['kind']}, {q['n_far']} far points"
+               + (f"; rms residual {', '.join(f'{v:.0f}' for v in q['rms_residual_meV'])} meV, smallest curvature "
+                  f"{min(q['min_curvature']):.3f}" if 'rms_residual_meV' in q else '') + ')')
+        run.log(msg)
+        if 'fallback' in q['kind'] or min(q.get('min_curvature', [1.0])) <= 0:
+            run.log('  WARNING: the CH2 asymptote is not determined by data (add far points: ch2_free asymptote block)')
     c = asy.vals.mean(0)
     cA, crho = fc.get('covalent_wall', [2000.0, 0.1])
     rho_ion = float(fc.get('ion_wall_rho', 0.3))
@@ -1579,7 +1603,7 @@ figcaption,.src{{color:var(--muted);font-size:14px}} pre{{background:var(--panel
 
 # ------------------------------------------------------------------------------------------------ cli
 STAGES = ['init', 'refs', 'status', 'ladder', 'nacs', 'propose', 'compute', 'merge', 'train', 'figures', 'tables',
-          'report', 'production', 'explore', 'fill', 'audit', 'repair', 'track', 'dipoles', 'dipole_fit', 'ir', 'gs_grid', 'vib_levels', 'method_cut', 'ir_replot', 'freeze', 'shell', 'shell_check', 'well9d', 'well9d_fit', 'well9d_tz', 'well9d_vpt2', 'well9d_dipole', 'well9d_vci', 'well9d_bands', 'well9d_isotopes', 'well9d_compare', 'rpmd9d', 'rpmd_plan', 'dynamics_report', 'rpmd_check', 'well9d_extend', 'vci_report', 'uv_states', 'tdm', 'tdm_fit', 'uv_spectrum', 'uv_pimd', 'uv_fssh', 'uv_fc_check', 'uv_band9', 'uv_ch2_force', 'uv_band_close', 'uv_exit_check', 'uv_wavepacket', 'uv_fssh3', 'all']
+          'report', 'production', 'explore', 'fill', 'audit', 'repair', 'track', 'dipoles', 'dipole_fit', 'ir', 'gs_grid', 'vib_levels', 'method_cut', 'ir_replot', 'freeze', 'shell', 'shell_check', 'well9d', 'well9d_fit', 'well9d_tz', 'well9d_vpt2', 'well9d_dipole', 'well9d_vci', 'well9d_bands', 'well9d_isotopes', 'well9d_compare', 'rpmd9d', 'rpmd_plan', 'dynamics_report', 'rpmd_check', 'well9d_extend', 'vci_report', 'uv_states', 'tdm', 'tdm_fit', 'uv_spectrum', 'uv_pimd', 'uv_fssh', 'uv_fc_check', 'uv_band9', 'uv_ch2_force', 'uv_band_close', 'uv_exit_check', 'uv_wavepacket', 'uv_fssh3', 'ch2_lift', 'ch2_sample', 'all']
 
 
 def main(argv=None):
@@ -1620,7 +1644,7 @@ def main(argv=None):
         sys.exit('explore belongs to active-learning runs: make one with --template explore')
     if a.stage in ('propose', 'compute', 'merge', 'fill') and not active_run:
         sys.exit(f'{a.stage} belongs to active-learning runs: make one with --template active ([active] enabled = true)')
-    from . import active, audit, dipoles, explore, fill, ir, production, repair, track, vib_levels, gs_grid, method_cut, shell, uv_fc_check, uv_band9, uv_ch2_force, uv_band_close, uv_exit_check, uv_wavepacket
+    from . import active, audit, dipoles, explore, fill, ir, production, repair, track, vib_levels, gs_grid, method_cut, shell, uv_fc_check, uv_band9, uv_ch2_force, uv_band_close, uv_exit_check, uv_wavepacket, ch2_free
     from . import well9d, vci9, vci_report, isotopes9, compare9, rpmd9, dynamics_report, rpmd_check, extend9
     from . import uv, uv_dyn
     for st in todo:
@@ -1673,6 +1697,8 @@ def main(argv=None):
          'uv_exit_check': lambda: uv_exit_check.stage_uv_exit_check(run),
          'uv_wavepacket': lambda: uv_wavepacket.stage_uv_wavepacket(run, a.jobs),
          'uv_fssh3': lambda: uv_wavepacket.stage_uv_fssh3(run, a.jobs),
+         'ch2_lift': lambda: ch2_free.stage_ch2_lift(run, a.force),
+         'ch2_sample': lambda: ch2_free.stage_ch2_sample(run, a.force),
          'train': lambda: stage_train(run),
          'figures': lambda: stage_figures(run), 'tables': lambda: stage_tables(run),
          'report': lambda: stage_report(run)}[st]()

@@ -158,6 +158,30 @@ DEFAULTS = {
         'baseline': '../../27_fc_weighted/models/coupfit_w0.1_seed1.pt',   # the run-28 model, for before/after
         'bins': [1.2, 1.8, 2.2, 3.0],   # r_OO bins (A)
     },
+    'ch2_free': {                   # work package 4 (diabml/workflow/ch2_free.py): free symmetric CH2 (r_CH, a_HCO)
+        'source': '../33_exit2/data',     # ch2_lift: the 3-D data folder to lift (refs, nacs, orbital libraries)
+        'uv_data': '../28_uv_fcw/data',   # ch2_lift: UV-run data (refs + row-aligned tdm.npz) to lift -> data/lifted/uv/
+        'source_run': '../34_uv_exit2_s2',    # ch2_sample: UV run whose trajectories (fssh.jsonl) give the skeletons
+        'wavelengths_nm': [],       # [] = every wavelength in its fssh.jsonl
+        'n_traj': 40,               # dissociating trajectories rerun per wavelength (spread over dissociation times)
+        'dt_frame_fs': 3.0, 't_max_fs': 150.0,   # a frame every dt_frame_fs up to t_max_fs ...
+        'r_max': 4.0,               # ... while r_OO <= r_max (A)
+        'n_wigner': 400,            # ground-state Wigner geometries of the source run (well, Franck-Condon zone)
+        'inside_data': True,        # keep only skeletons inside the data's r_OO / a_COO / r_CO box
+        'n_draw': 3,                # CH2 geometries per skeleton
+        'product_ch2': {'r_CH': 1.105, 'a_HCO': 122.0},   # centre of the draws at r_OO >= 3 A (H2CO); reactant 1.08/120
+        'sd_r_CH': 0.04, 'sd_a_HCO': 5.0,        # Gaussian draws around the centre ...
+        'uniform_fraction': 0.3,    # ... or, with this probability, uniform in the box:
+        'r_CH_box': [0.98, 1.22], 'a_HCO_box': [104.0, 136.0],
+        'n_points': 800,            # farthest-point selection down to this many ...
+        'n_points_wigner': 100,     # ... of which this many from the Wigner (well / Franck-Condon) candidates first
+        'min_distance': 0.5,        # ... none closer than this (scaled) to the data or to each other
+        'scales': {'r_OO': 0.1, 'a_COO': 10.0, 'r_CO': 0.05, 'r_CH': 0.03, 'a_HCO': 4.0},
+        'asym_r_CH': [1.00, 1.04, 1.08, 1.12, 1.17],     # asymptote block at the largest r_OO: far r_CO values x these
+        'asym_a_HCO': [108.0, 114.0, 120.0, 126.0, 132.0],
+        'asym_a_COO': 117.7,
+        'seed': 0,
+    },
     'uv_wp': {                      # work package 3 (diabml/workflow/uv_wavepacket.py): 3-D wavepacket + 3-atom FSSH
         'R': [1.0, 9.0, 0.025],     # Jacobi R grid: min, max, step (A); step 0.025 holds kinetic energies to ~3 eV
         'r': [1.06, 1.88, 32],      # X-O1 distance (r_CO + 0.078 A): sine DVR on (min, max) with n points

@@ -1,0 +1,145 @@
+"""Tests for work package 4 (diabml/workflow/ch2_free.py): lifting 3-D data to 5-D, the CH2 asymptote correction,
+CH2 sampling and farthest-point selection, and a 5-D model on the restrained photodissociation surface."""
+import json
+
+import numpy as np
+import pytest
+import torch
+
+from diabml.frames import AsymptoteTable
+from diabml.refset import RefSet
+from diabml.workflow import ch2_free as P
+from diabml.workflow import ch2oo as W
+
+
+def _ref3(n=12, seed=0):
+    rng = np.random.default_rng(seed)
+    X = np.column_stack([rng.uniform(1.2, 3.0, n), rng.uniform(100, 130, n), rng.uniform(1.2, 1.35, n)])
+    return RefSet('toy', X, rng.normal(size=(n, 4)), ['r_OO', 'a_COO', 'r_CO'],
+                  extra={'al_round': np.zeros(n, int)}, meta={'fixed': {'r_CH': 1.08, 'a_HCO': 120.0},
+                                                             'grid_axes': ['r_OO', 'a_COO', 'r_CO']})
+
+
+def test_lift_refset_adds_fixed_columns_in_axes_order():
+    r = _ref3()
+    L = P.lift_refset(r)
+    assert L.coord_names == W.AXES
+    assert np.allclose(L.coords[:, :3], r.coords)
+    assert np.allclose(L.coords[:, 3], 1.08) and np.allclose(L.coords[:, 4], 120.0)
+    assert L.meta['fixed'] == {} and L.meta['grid_axes'] == W.AXES
+    assert np.array_equal(L.energies, r.energies)
+
+
+def test_lift_npz_and_library(tmp_path):
+    r = _ref3()
+    np.savez(tmp_path / 'tdm.npz', coords=r.coords, coord_names=np.array(r.coord_names),
+             fixed=np.array("{'r_CH': 1.08, 'a_HCO': 120.0}"), osc=np.ones(len(r)))
+    P.lift_npz(tmp_path / 'tdm.npz', tmp_path / 'tdm5.npz', r.coord_names, r.meta['fixed'])
+    z = np.load(tmp_path / 'tdm5.npz')
+    assert list(z['coord_names']) == W.AXES and z['coords'].shape == (len(r), 5)
+    assert json.loads(str(z['fixed'])) == {}
+    (tmp_path / 'lib.json').write_text(json.dumps({'coord_names': r.coord_names, 'points': [
+        {'coords': list(map(float, x)), 'gbw': f'p{i}.gbw'} for i, x in enumerate(r.coords)]}))
+    P.lift_orca_library(tmp_path / 'lib.json', tmp_path / 'lib5.json', r.meta['fixed'])
+    d = json.loads((tmp_path / 'lib5.json').read_text())
+    assert d['coord_names'] == W.AXES and d['points'][3]['gbw'] == 'p3.gbw' and len(d['points'][3]['coords']) == 5
+
+
+def _far_ref(quad_true):
+    """5-D far points at r_OO = 8 with energies table(r_CO) + a known quadratic in (r_CH, a_HCO, r_CO)."""
+    rows = []
+    for rco in (1.2, 1.272, 1.35, 1.45):
+        for rch in (1.00, 1.04, 1.08, 1.12, 1.17):
+            for a in (108.0, 114.0, 120.0, 126.0, 132.0):
+                rows.append([8.0, 117.7, rco, rch, a])
+    X = np.array(rows)
+    u, w, v = (X[:, 3] - 1.08) / 0.05, (X[:, 4] - 120.0) / 5.0, (X[:, 2] - 1.272) / 0.05
+    table = 2.0 * (X[:, 2] - 1.21) ** 2
+    E = np.stack([table + quad_true(u, w, v) + k * 0.01 for k in range(4)], 1)
+    return RefSet('far', X, E, list(W.AXES)), np.ones(len(X), bool)
+
+
+def test_asymptote_quad_recovers_quadratic_and_vanishes_at_reference():
+    qt = lambda u, w, v: 0.08 * u ** 2 + 0.03 * w ** 2 + 0.01 * u * w - 0.02 * u + 0.005 * u * v
+    ref, far = _far_ref(qt)
+    asy = W.asymptote_table(ref, dE_ion=7.0)
+    assert asy.quad is not None and asy.quad['info']['kind'] == 'least squares'
+    assert max(asy.quad['info']['rms_residual_meV']) < 1e-3
+    assert min(asy.quad['info']['min_curvature']) > 0
+    X = ref.coords
+    pred = asy(X)[:, :4]
+    assert np.allclose(pred, ref.energies, atol=1e-6)
+    at = np.isclose(X[:, 3], 1.08) & np.isclose(X[:, 4], 120.0)          # reference CH2: table only
+    asy2 = AsymptoteTable.from_spec(asy.spec())
+    assert np.allclose(asy2(X), asy(X))
+    q = dict(asy.quad); asy.quad = None
+    assert np.allclose(asy(X[at]), asy2(X[at]), atol=1e-10)
+    asy.quad = q
+    t = torch.tensor(X[:7], requires_grad=True)                           # torch path, differentiable
+    y = asy2(t)
+    assert np.allclose(y.detach().numpy(), asy2(X[:7]))
+    y.sum().backward()
+    assert torch.isfinite(t.grad).all()
+
+
+def test_asymptote_fallback_when_far_points_do_not_vary_ch2():
+    r = P.lift_refset(_ref3(30))
+    r.coords[:6, 0] = r.coords[:, 0].max() + 1.0                           # six far points, reference CH2
+    asy = W.asymptote_table(r, dE_ion=7.0)
+    assert asy.quad['info']['kind'].startswith('fallback')
+    x0 = r.coords[:1].copy(); x1 = x0.copy(); x1[0, 3] += 0.1
+    d = asy(x1)[0, :4] - asy(x0)[0, :4]
+    assert np.allclose(d, 30.0 * 0.1 ** 2)                                 # k d^2 of the restraints
+
+
+def test_ch2_center_and_draws_stay_in_box():
+    c = P.ch2_center([1.3, 2.3, 4.0], {'r_CH': 1.105, 'a_HCO': 122.0})
+    assert np.allclose(c[0], [1.08, 120.0]) and np.allclose(c[2], [1.105, 122.0])
+    assert 1.08 < c[1, 0] < 1.105
+    from diabml.workflow.config import DEFAULTS
+    cf = DEFAULTS['ch2_free']
+    S = np.array([[1.35, 117.7, 1.27], [2.5, 90.0, 1.3]])
+    D = P.draw_ch2(S, cf, np.random.default_rng(1))
+    assert D.shape == (2 * cf['n_draw'], 5)
+    assert np.all(D[:, 3] >= cf['r_CH_box'][0]) and np.all(D[:, 3] <= cf['r_CH_box'][1])
+    assert np.all(D[:, 4] >= cf['a_HCO_box'][0]) and np.all(D[:, 4] <= cf['a_HCO_box'][1])
+    assert np.allclose(D[:cf['n_draw'], :3], S[0])
+
+
+def test_farthest_points_respects_min_distance_and_existing():
+    rng = np.random.default_rng(0)
+    C = rng.uniform(0, 10, (400, 2))
+    E = np.array([[5.0, 5.0]])
+    idx = P.farthest_points(C, E, np.ones(2), 50, 1.0)
+    Z = C[idx]
+    assert len(idx) == 50
+    assert np.min(np.linalg.norm(Z - E, axis=1)) >= 1.0
+    D = np.linalg.norm(Z[:, None] - Z[None], axis=-1) + np.eye(len(Z)) * 99
+    assert D.min() >= 1.0
+    few = P.farthest_points(C, E, np.ones(2), 10_000, 3.0)                  # stops on min_distance
+    assert len(few) < 50
+
+
+def test_asymptote_block_skips_existing_points():
+    X = np.array([[8.0, 117.7, 1.272, 1.08, 120.0], [8.0, 100.0, 1.35, 1.08, 120.0], [1.35, 117.7, 1.27, 1.08, 120.0]])
+    base = RefSet('b', X, np.zeros((3, 4)), list(W.AXES))
+    cf = {'asym_r_CH': [1.04, 1.08], 'asym_a_HCO': [120.0, 126.0], 'asym_a_COO': 117.7}
+    B = P.asymptote_block(base, cf)
+    assert len(B) == 2 * 4 - 1                                             # (1.272, 1.08, 120) exists already
+    assert np.allclose(B[:, 0], 8.0)
+
+
+def test_photo_surface_with_5d_model_frees_symmetric_ch2():
+    """A CDNN on five coordinates drives the symmetric CH2: the restraints keep only the bond/angle differences."""
+    from diabml.dynamics.photo import PhotoSurface
+    from diabml.models import CDNN
+    torch.manual_seed(0)
+    m = CDNN(5, 4, n_matrix=5, hidden=(8,),
+             scaler=(np.array([1.6, 115.0, 1.3, 1.08, 120.0]), np.array([0.3, 10.0, 0.05, 0.03, 5.0])))
+    ps = PhotoSurface(m, W.AXES, {}, n_states=4)
+    kinds = sorted({t[0] for t in ps.surface.terms})
+    assert 'bond_diff' in kinds and 'angle_diff' in kinds
+    assert not any(t[0] == 'bond' and set(t[1]) & {3, 4} for t in ps.surface.terms)  # no C-H bond restraint
+    R = ps.atoms0.positions.copy()
+    s = ps.solve(R)
+    assert s['F'].shape[1:] == (5, 3) and np.all(np.isfinite(s['F']))

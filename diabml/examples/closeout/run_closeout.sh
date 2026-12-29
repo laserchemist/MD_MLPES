@@ -6,6 +6,9 @@
 #   bash examples/closeout/run_closeout.sh overnight   # 8+ h: QZ band points, full wavepacket, 3-atom FSSH,
 #                                                      #       UV runs of the retrained models, CH2/C-O force rerun
 #   bash examples/closeout/run_closeout.sh exit2uv     # ~1.5 h: package 2 UV runs + force rerun only (lane C)
+#   bash examples/closeout/run_closeout.sh p4build     # ~1.5 h: package 4, 5-D data (ORCA) + 5-D models (free CH2)
+#   bash examples/closeout/run_closeout.sh p4uv        # ~2-3 h: package 4 UV runs of the three 5-D models + force test
+#   bash examples/closeout/run_closeout.sh p4          # p4build then p4uv (~4 h)
 #   bash examples/closeout/run_closeout.sh status      # what has finished (results files and last log lines)
 #
 # Settings (environment variables): RUNS (runs folder), ORCA (ORCA folder), PY (python), JOBS_ORCA, JOBS_FSSH.
@@ -41,6 +44,39 @@ try:
 except Exception:
     print(1)
 EOF
+}
+
+p4build_fn() {   # package 4: free the symmetric CH2 (docs/uv_closeout.md, "Package 4")
+  [ -f "$RUNS/36_ch2free/config.toml" ] || $PY examples/closeout/setup_package4.py "$RUNS" --orca "$ORCA" ||
+    return 1
+  stage ch2_lift   36_ch2free &&
+  stage refs       36_ch2free &&
+  stage ladder     36_ch2free &&
+  stage ch2_sample 36_ch2free &&
+  stage compute    36_ch2free &&
+  stage merge      36_ch2free &&
+  stage train      36_ch2free || return 1
+  echo "p4build done: $RUNS/36_ch2free/logs/train.log, results/ch2_sample.json, figures/CH2S1_sample.png"
+}
+
+p4uv_fn() {
+  for s in 0 1 2; do
+    d="$RUNS/37_uv_ch2free_s$s"
+    mkdir -p "$d/data" "$d/results"
+    for f in refs.npz tdm.npz nacs.npz; do cp -n "$RUNS/36_ch2free/data/lifted/uv/$f" "$d/data/" 2>/dev/null; done
+  done
+  # three seeds in parallel (FSSH 4 processes each), then the CH2 / C-O force test on each (ORCA, 12 jobs)
+  for s in 0 1 2; do
+    ( export OMP_NUM_THREADS=2
+      stage uv_states   37_uv_ch2free_s$s &&
+      stage tdm_fit     37_uv_ch2free_s$s &&
+      stage uv_spectrum 37_uv_ch2free_s$s &&
+      stage uv_fssh     37_uv_ch2free_s$s --jobs "${JOBS_FSSH_P4:-4}"
+    ) > "$LOG/p4uv_s$s.txt" 2>&1 &
+  done
+  wait
+  for s in 0 1 2; do stage uv_ch2_force 37_uv_ch2free_s$s --jobs 12 --orca "$ORCA"; done
+  echo "p4uv done: $RUNS/37_uv_ch2free_s*/results/uv_fssh.json, uv_spectrum.json, uv_ch2_force.json"
 }
 
 case "${1:-}" in
@@ -106,10 +142,15 @@ exit2uv)   # lane C alone (package 2 UV runs of the retrained models + CH2/C-O f
   stage uv_ch2_force 34_uv_exit2_s$bs --jobs 12 --orca "$ORCA"
   ;;
 
+p4build) p4build_fn ;;
+p4uv)    p4uv_fn ;;
+p4)      p4build_fn && p4uv_fn ;;
+
 status)
   for f in 28_uv_fcw/results/uv_band_close.json 28_uv_fcw/results/uv_wavepacket.json 28_uv_fcw/results/uv_fssh3.json \
            33_exit2/results/uv_exit_check.json 34_uv_exit2_s0/results/uv_fssh.json 34_uv_exit2_s1/results/uv_fssh.json \
-           34_uv_exit2_s2/results/uv_fssh.json; do
+           34_uv_exit2_s2/results/uv_fssh.json 36_ch2free/results/ch2_sample.json 36_ch2free/results/metrics.json \
+           37_uv_ch2free_s0/results/uv_fssh.json 37_uv_ch2free_s1/results/uv_fssh.json 37_uv_ch2free_s2/results/uv_fssh.json; do
     if [ -f "$RUNS/$f" ]; then echo "done     $f ($(date -r "$RUNS/$f" +%H:%M))"; else echo "pending  $f"; fi
   done
   for f in "$LOG"/lane*.txt "$RUNS"/28_uv_fcw/logs/uv_wavepacket_?.log; do

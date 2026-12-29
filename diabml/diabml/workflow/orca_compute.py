@@ -47,6 +47,8 @@ def load_library(path):
         return np.zeros((0, 0)), []
     d = json.loads(p.read_text())
     pts = [q for q in d.get('points', []) if Path(q['gbw']).exists()]
+    if not pts:                                       # none left (or none on this machine): empty, right width
+        return np.zeros((0, len(d.get('coord_names', [])))), []
     return np.array([q['coords'] for q in pts], float).reshape(len(pts), -1), [q['gbw'] for q in pts]
 
 
