@@ -362,6 +362,13 @@ The terms `a (1 - cos D1) + a (1 - cos D2) + b (1 - cos(D1 - D2))` (D1, D2 the H
 a = twist_k / 2, b = (wag_k - twist_k) / 4) give exactly these curvatures and reduce to the old restraints at
 2 / 2. twist_k = 0 leaves the CH2 free to rotate about C-O.
 
+**Cloud check (2026-12-29, seed 2, 389 nm, 120 trajectories each, ±160 cm-1):** planar start 5,428; with twist
+and wag zero-point motion 5,318; twist curvature 1.0: 5,454; 0 (free rotation): 5,508 cm-1. A twist that is soft on
+every state takes no recoil energy: by symmetry it exerts no force on a planar molecule, so it only matters if it is
+unstable on the active state alone (a negative curvature there amplifies the zero-point twist). That is what
+`uv_twist` measures; the sweep is for confirmation across seeds. `align_shift_eV` (set by setup_twist.py to the 37
+run's shift) keeps the photon energies the same across the sweep.
+
 **Reading.** k = 2.0 with zero-point motion against the 37 run (planar start) isolates the zero-point effect;
 k = 2 -> 0 shows how much TKER a soft twist can take. If even k = 0 leaves TKER far above 3,800 cm-1, the twist is
 ruled out as well. `uv_twist` says which k the ab initio surface has, state by state: a curvature that is small

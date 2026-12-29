@@ -415,6 +415,10 @@ def stage_uv_fssh(run, jobs=None):
     z = np.load(zpath, allow_pickle=False)
     kb = int(z['bright_state'])
     shift = float(z['shift_eV']) if dc['align'] == 'peak' else 0.0
+    if dc.get('align_shift_eV') not in (None, ''):
+        # a fixed shift (e.g. that of a reference run), so that runs whose band peaks differ by sampling noise
+        # start at the same photon energies on the model scale
+        shift = float(dc['align_shift_eV'])
     rng = np.random.default_rng(int(dc['seed']))
     tasks = []
     for lam in dc['wavelengths_nm']:

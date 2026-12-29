@@ -18,6 +18,7 @@ See docs/uv_closeout.md, section 9.
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import sys
 import time
@@ -34,6 +35,7 @@ jobs = 4
 sample_out_of_plane = true     # twist and wag start with zero-point motion
 twist_k = {k}                  # eV/rad^2, CH2 twist curvature (restraint on every state; 37 runs: 2.0, planar start)
 wag_k = 2.0
+align_shift_eV = {shift}        # the 37 run's band shift, so every k starts at the same photon energies
 '''
 
 
@@ -53,17 +55,18 @@ def main():
     ks = [float(v) for v in a.k.split(',')]
     for s in [int(v) for v in a.seeds.split(',')]:
         src = runs / f'37_uv_ch2free_s{s}'
-        for need in ('config.toml', 'data/refs.npz', 'data/tdm.npz', 'results/uv_states.json'):
+        for need in ('config.toml', 'data/refs.npz', 'data/tdm.npz', 'results/uv_states.json', 'results/uv_spectrum.json'):
             if not (src / need).exists():
                 sys.exit(f'{src / need} not found: run run_closeout.sh p4uv first')
         base = drop_sections((src / 'config.toml').read_text(), ['uv_dyn', 'uv_ch2_force', 'uv_twist'])
+        shift = json.loads((src / 'results' / 'uv_spectrum.json').read_text())['shift_to_experiment_eV']
         base = '\n'.join(l for l in base.splitlines() if not l.startswith('# Package 4 UV run')) + '\n'
         for k in ks:
             d = runs / f'38_twist_k{tag(k)}_s{s}'
             print(f'{d.name} (twist curvature {k:g} eV/rad^2, 36_ch2free seed {s})')
             txt = (f'# CH2 twist sweep (setup_twist.py, {time.strftime("%Y-%m-%d")}): copy of {src.name} with '
                    f'twist zero-point motion and twist_k = {k:g}. Stages: uv_spectrum, uv_fssh\n'
-                   + base + SWEEP.format(n_traj=a.n_traj, k=k))
+                   + base + SWEEP.format(n_traj=a.n_traj, k=k, shift=f'{shift:.4f}'))
             write(d / 'config.toml', txt, a.dry_run)
             if a.dry_run:
                 continue
