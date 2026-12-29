@@ -120,6 +120,9 @@ DEFAULTS = {
         'temperatures_K': [0.0, 295.0],   # spectra at these temperatures (Beames: jet; Ting: room T); the first seeds uv_fssh
         'sample_modes': 'model',    # model: only modes the surface describes get zero-point energy (C-H frame at rest); all
         'min_cm': 100.0,            # normal modes below this are not sampled (translations, rotations)
+        'hessian_delta': 0.005,     # A: finite-difference step of the S0 Hessian for the Wigner modes (larger = smooths
+                                    # network ripples; 0.005 reproduces runs before 2026-12-29)
+        'max_sample_cm': 0.0,       # > 0: modes above this start at rest too (C-H stretches of a 5-D model); 0 = off
         'zpe_scale': 1.0,           # < 1: reduced zero-point start (energy in every sampled mode times this); seeds uv_fssh
         'seed': 0,
         'broadening_eV': 0.05,      # Gaussian standard deviation per sample

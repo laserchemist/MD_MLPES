@@ -151,7 +151,8 @@ def stage_uv_spectrum(run):
     curves = {}
     for it, T in enumerate(temps):
         ens = wigner_ensemble(ps, R0, int(dc['n_samples']), rng, min_cm=float(dc['min_cm']), temperature=T,
-                              modes=dc['sample_modes'], zpe_scale=float(dc.get('zpe_scale', 1.0)))
+                              modes=dc['sample_modes'], zpe_scale=float(dc.get('zpe_scale', 1.0)),
+                              max_cm=dc.get('max_sample_cm') or None, delta=float(dc.get('hessian_delta', 0.005)))
         if it == 0:
             fr = ens['model_fraction']
             run.log('normal modes (cm-1, share of curvature from the learned surface): ' + ', '.join(
@@ -579,7 +580,11 @@ def analyse_fssh(run, results, z, kb):
              'Eavl_cm_mean': float(Eavl.mean() * EV_CM) if len(Eavl) else None,
              'tker_fraction': float(np.mean(tker / np.maximum(Eavl, 1e-6))) if len(tker) else None,
              'Eavl_zpe_corrected_cm_mean': float(Eavl_q.mean() * EV_CM) if len(Eavl) else None,
-             'tker_fraction_zpe_corrected': (float(np.mean(tker / np.maximum(Eavl_q, 1e-6))) if len(tker) else None),
+             # ratio of means: once the product ZPE is removed, E_avl can come close to 0 (or below) for single
+             # trajectories, and a mean of per-trajectory ratios then blows up (seen at 417 nm with the 5-D model)
+             'tker_fraction_zpe_corrected': (float(tker.mean() / Eavl_q.mean()) if len(tker) and Eavl_q.mean() > 0
+                                             else None),
+             'n_eavl_zpe_corrected_nonpositive': int(np.sum(Eavl_q <= 0)) if len(tker) else 0,
              'h2co_internal_cm_mean': float((Eavl_q - tker).mean() * EV_CM) if len(tker) else None,
              'h2co_co_stretch': co,
              'energy_partition': part,
@@ -597,7 +602,7 @@ def analyse_fssh(run, results, z, kb):
                 f'final {st}, end structure {ch}; TKER '
                 + (f'{w["tker_cm"]["mean"]:.0f} ± {w["tker_cm"]["sd"]:.0f} cm-1, TKER/E_avl {w["tker_fraction"]:.2f}'
                    if w['tker_cm'] else 'n/a')
-                + (f' (ZPE-corrected {w["tker_fraction_zpe_corrected"]:.2f}, experiment 0.43)' if w['tker_cm'] else '')
+                + (f' (ZPE-corrected {w["tker_fraction_zpe_corrected"]:.2f}, experiment 0.43)' if w["tker_cm"] and w["tker_fraction_zpe_corrected"] is not None else '')
                 + (f'; H2CO v(CO) most probable {co["most_probable_v_gb"]} (GB)' if co else '')
                 + (f'; partition TKER/rot/vib-kin/residual {part["tker_cm"]:.0f}/{part["h2co_rot_cm"]:.0f}/'
                    f'{part["h2co_vib_kinetic_cm"]:.0f}/{part["residual_cm"]:.0f} cm-1' if part else '')

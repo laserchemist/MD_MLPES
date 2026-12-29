@@ -143,3 +143,32 @@ def test_photo_surface_with_5d_model_frees_symmetric_ch2():
     R = ps.atoms0.positions.copy()
     s = ps.solve(R)
     assert s['F'].shape[1:] == (5, 3) and np.all(np.isfinite(s['F']))
+
+
+def test_tdm_ignores_coordinates_constant_in_its_data():
+    """Transition dipoles fitted on lifted data (r_CH, a_HCO constant) must not blow up when the CH2 moves."""
+    from diabml.tdm import AdiabaticTDM
+    X = np.column_stack([np.linspace(1.2, 2.0, 20), np.full(20, 117.7), np.full(20, 1.27), np.full(20, 1.08),
+                         np.full(20, 120.0)])
+    m = AdiabaticTDM(list(W.AXES), 2, (8,), mean=X.mean(0), std=X.std(0) + 1e-12, seed=0)
+    a = m.basis_matrix(X[:3]).detach().numpy()
+    Y = X[:3].copy(); Y[:, 3] += 0.1; Y[:, 4] -= 8.0
+    b = m.basis_matrix(Y).detach().numpy()
+    assert np.allclose(a, b) and np.all(np.abs(b) < 1e3)
+    Z = X[:3].copy(); Z[:, 0] += 0.2                                       # a varying coordinate still matters
+    assert not np.allclose(m.basis_matrix(Z).detach().numpy(), a)
+
+
+def test_wigner_max_cm_leaves_high_modes_at_rest():
+    """max_cm keeps modes above the cutoff (e.g. a 5-D model's C-H stretch) out of the zero-point sampling."""
+    from diabml.dynamics.photo import PhotoSurface, wigner_ensemble
+    from diabml.models import CDNN
+    torch.manual_seed(0)
+    m = CDNN(5, 4, n_matrix=5, hidden=(8,),
+             scaler=(np.array([1.6, 115.0, 1.3, 1.08, 120.0]), np.array([0.3, 10.0, 0.05, 0.03, 5.0])))
+    ps = PhotoSurface(m, W.AXES, {}, n_states=4)
+    R0 = ps.atoms0.positions.copy()
+    full = wigner_ensemble(ps, R0, 4, np.random.default_rng(0), modes='all')
+    cut = wigner_ensemble(ps, R0, 4, np.random.default_rng(0), modes='all', max_cm=2000.0)
+    assert all(v < 2000.0 for v in cut['sampled_cm'])
+    assert len(cut['sampled_cm']) < len(full['sampled_cm']) and cut['zpe_eV'] < full['zpe_eV']

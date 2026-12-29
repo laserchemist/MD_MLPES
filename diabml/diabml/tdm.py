@@ -67,6 +67,9 @@ def _mlp(n_in, hidden, n_out, seed):
     return torch.nn.Sequential(*layers)
 
 
+CONST_STD = 1e-6                 # coordinate spread below which the moments ignore a coordinate
+
+
 class _TDMBase(torch.nn.Module):
     kind = ''
 
@@ -87,7 +90,12 @@ class _TDMBase(torch.nn.Module):
     def basis_matrix(self, X):
         """(N, n_basis, n_basis, 2) symmetric matrix of dipole vectors in the network's own basis (a.u.), torch."""
         X = torch.as_tensor(np.asarray(X, float)) if not isinstance(X, torch.Tensor) else X
-        out = self.net((X - self.mean) / self.std).reshape(len(X), -1, NCOMP)
+        # a coordinate that is constant in the training data (e.g. r_CH / a_HCO of 3-D data lifted to 5-D) carries no
+        # information: its input is held at 0, so the moments do not depend on it (Condon in that coordinate; the
+        # diabatic kind still follows it through the energy model's eigenvectors). Models saved with std = 1e-12 for
+        # such a column (before this guard) were trained with that input at 0, so they load unchanged.
+        z = torch.where(self.std > CONST_STD, (X - self.mean) / self.std, torch.zeros_like(X))
+        out = self.net(z).reshape(len(X), -1, NCOMP)
         M = torch.zeros(len(X), self.n_basis, self.n_basis, NCOMP, dtype=torch.float64)
         M[:, self.iu0, self.iu1] = out
         M[:, self.iu1, self.iu0] = out

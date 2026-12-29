@@ -320,8 +320,23 @@ points are missing (then the restraint force constants are used, which is the ol
 the symmetric CH2 relaxation is the missing sink; if it barely moves, the remaining excess points to the
 out-of-plane twist (stage B) or to the reference method in the exit channel.
 
+### Rerun after the transition-dipole fix (2026-12-29)
+
+The first 37 runs used transition dipoles whose input scaling divided the constant lifted CH2 columns by a
+standard deviation of 1e-12, so any CH2 motion sent the dipoles to ~1e12 D (f ~1e22, beta of seed 1 below 0).
+`diabml/tdm.py` now holds coordinates that are constant in the dipole data at their mean (Condon in those
+coordinates); saved `tdm_diabatic.pt` files load unchanged. Rerun only the spectrum and surface hopping:
+
+    git pull origin claude/project-thread-sf96a3
+    bash examples/closeout/run_closeout.sh p4redo
+
+New `[uv_dyn]` options: `max_sample_cm` (modes above it start at rest; 2000 leaves the 5-D model's C-H stretch out
+of the zero-point sampling, as in the 3-D runs) and `hessian_delta` (finite-difference step of the Wigner Hessian).
+`tker_fraction_zpe_corrected` is now a ratio of means (a mean of ratios blew up when E_avl minus the product ZPE
+neared 0 for single trajectories).
+
 ### Tests
 
-`python3 -m pytest tests/test_ch2free.py -q` (8 tests, ~2 s): lifting, the asymptote fit (exact on a known
+`python3 -m pytest tests/test_ch2free.py -q` (10 tests, ~2 s): lifting, the asymptote fit (exact on a known
 quadratic, differentiable, saved and loaded), the fallback, CH2 draws, farthest-point selection, the asymptote
 block, and a 5-D model on the restrained surface (only the CH2 differences restrained).

@@ -229,7 +229,7 @@ class PhotoSurface:
 
 # ------------------------------------------------------------------------------------------------ Wigner sampling
 def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005, temperature=0.0, modes='model', frac_min=0.05,
-                    zpe_scale=1.0):
+                    zpe_scale=1.0, max_cm=None):
     """n geometries and velocities from the harmonic Wigner distribution of S0 at its minimum R0.
 
     Each sampled mode j gets independent Gaussian Q_j, P_j (mass-weighted) with
@@ -237,6 +237,8 @@ def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005, temperature=0.0, 
     (v = 0 at T = 0). modes = 'model': only the modes whose curvature comes mostly (above frac_min) from the learned
     surface; the C-H frame modes, which only the restraints hold, start at rest (their zero-point energy would be
     fictitious and could leak into the reaction). modes = 'all': every mode above min_cm.
+    max_cm: modes above this frequency start at rest too (e.g. the C-H stretches of a model that describes
+    them, so that runs with and without the CH2 coordinates sample the same skeletal zero-point motion).
     zpe_scale < 1 scales the energy in every sampled mode (both widths by sqrt(zpe_scale)): a reduced-zero-point
     start, the usual test for zero-point leakage in classical trajectories.
     Returns positions (n, 5, 3), velocities (n, 5, 3) A/fs, all frequencies (cm-1), the model fraction of each
@@ -248,6 +250,8 @@ def wigner_ensemble(ps, R0, n, rng, min_cm=100.0, delta=0.005, temperature=0.0, 
     keep = nu > min_cm
     if modes == 'model':
         keep &= frac > frac_min
+    if max_cm:
+        keep &= nu < float(max_cm)
     vib = np.where(keep)[0]
     w = nu[vib] / EV_CM / HBAR_EV_FS                           # angular frequency, 1/fs
     if temperature and temperature > 0:

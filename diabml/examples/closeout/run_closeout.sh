@@ -9,6 +9,7 @@
 #   bash examples/closeout/run_closeout.sh p4build     # ~1.5 h: package 4, 5-D data (ORCA) + 5-D models (free CH2)
 #   bash examples/closeout/run_closeout.sh p4uv        # ~2-3 h: package 4 UV runs of the three 5-D models + force test
 #   bash examples/closeout/run_closeout.sh p4          # p4build then p4uv (~4 h)
+#   bash examples/closeout/run_closeout.sh p4redo      # ~1 h: rerun spectrum + surface hopping of the 37 runs after the dipole fix
 #   bash examples/closeout/run_closeout.sh status      # what has finished (results files and last log lines)
 #
 # Settings (environment variables): RUNS (runs folder), ORCA (ORCA folder), PY (python), JOBS_ORCA, JOBS_FSSH.
@@ -79,6 +80,22 @@ p4uv_fn() {
   echo "p4uv done: $RUNS/37_uv_ch2free_s*/results/uv_fssh.json, uv_spectrum.json, uv_ch2_force.json"
 }
 
+p4redo_fn() {
+  # after the transition-dipole fix (2026-12-29): the old trajectories started from a broken dipole weighting.
+  # Moves data/fssh.jsonl aside (rm is not needed) and reruns the spectrum and the surface hopping only;
+  # tdm_diabatic.pt and the force test stay valid.
+  for s in 0 1 2; do
+    d="$RUNS/37_uv_ch2free_s$s"
+    [ -f "$d/data/fssh.jsonl" ] && mv "$d/data/fssh.jsonl" "$d/data/fssh_tdmbug_$(date +%s).jsonl"
+    ( export OMP_NUM_THREADS=2
+      stage uv_spectrum 37_uv_ch2free_s$s &&
+      stage uv_fssh     37_uv_ch2free_s$s --jobs "${JOBS_FSSH_P4:-4}"
+    ) > "$LOG/p4redo_s$s.txt" 2>&1 &
+  done
+  wait
+  echo "p4redo done: $RUNS/37_uv_ch2free_s*/results/uv_fssh.json, uv_spectrum.json"
+}
+
 case "${1:-}" in
 setup)
   $PY examples/closeout/setup_closeout.py "$RUNS" --orca "$ORCA"
@@ -145,6 +162,7 @@ exit2uv)   # lane C alone (package 2 UV runs of the retrained models + CH2/C-O f
 p4build) p4build_fn ;;
 p4uv)    p4uv_fn ;;
 p4)      p4build_fn && p4uv_fn ;;
+p4redo)  p4redo_fn ;;
 
 status)
   for f in 28_uv_fcw/results/uv_band_close.json 28_uv_fcw/results/uv_wavepacket.json 28_uv_fcw/results/uv_fssh3.json \
