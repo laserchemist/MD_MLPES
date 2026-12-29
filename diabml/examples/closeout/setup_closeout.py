@@ -197,6 +197,7 @@ def main():
         write(d / 'config.toml', txt, dry)
         for f in ('refs.npz', 'tdm.npz', 'nacs.npz'):
             copy(r28 / 'data' / f, d / 'data' / f, dry)
+        copy(r28 / 'results' / 'uv_states.json', d / 'results' / 'uv_states.json', dry)   # bright state (uv_spectrum)
 
     # ---- 35_wp_smoke
     print('35_wp_smoke (package 3 set-up check)')

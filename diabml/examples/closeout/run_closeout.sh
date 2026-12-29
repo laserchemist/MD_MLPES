@@ -5,6 +5,7 @@
 #   bash examples/closeout/run_closeout.sh today       # ~1.5 h: exit grid + retrain + checks, wavepacket smoke test
 #   bash examples/closeout/run_closeout.sh overnight   # 8+ h: QZ band points, full wavepacket, 3-atom FSSH,
 #                                                      #       UV runs of the retrained models, CH2/C-O force rerun
+#   bash examples/closeout/run_closeout.sh exit2uv     # ~1.5 h: package 2 UV runs + force rerun only (lane C)
 #   bash examples/closeout/run_closeout.sh status      # what has finished (results files and last log lines)
 #
 # Settings (environment variables): RUNS (runs folder), ORCA (ORCA folder), PY (python), JOBS_ORCA, JOBS_FSSH.
@@ -92,6 +93,17 @@ overnight)
   echo "progress: tail -f $LOG/lane*.txt   and   bash examples/closeout/run_closeout.sh status"
   wait
   echo "[$(date +%H:%M)] overnight done"
+  ;;
+
+exit2uv)   # lane C alone (package 2 UV runs of the retrained models + CH2/C-O force rerun on the best seed)
+  bs=$(best_seed)
+  for s in $bs $(echo 0 1 2 | tr ' ' '\n' | grep -v "^$bs$"); do
+    [ -f "$RUNS/34_uv_exit2_s$s/results/uv_states.json" ] || cp "$RUNS/28_uv_fcw/results/uv_states.json" "$RUNS/34_uv_exit2_s$s/results/"
+    [ -f "$RUNS/34_uv_exit2_s$s/models/tdm_diabatic.pt" ] || stage tdm_fit 34_uv_exit2_s$s
+    stage uv_spectrum 34_uv_exit2_s$s &&
+    stage uv_fssh     34_uv_exit2_s$s --jobs "${JOBS_FSSH_C:-12}"
+  done
+  stage uv_ch2_force 34_uv_exit2_s$bs --jobs 12 --orca "$ORCA"
   ;;
 
 status)
