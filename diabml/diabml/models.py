@@ -1,5 +1,7 @@
 """Learned models. All share one interface so notebooks can swap them freely:
 
+Code family: Fjell (diabatic network fit); see docs/code_names.md.
+
     m.prepare(coords) -> cache        geometry-dependent tensors (computed once per data set)
     m(cache)          -> (N, n_states) lowest eigenvalues in eV
     m.matrix(coords)  -> (N, n, n)    the learned matrix (CPEM / diabatic-like matrix)

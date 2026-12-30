@@ -1,5 +1,7 @@
 """RefSet: a small container for reference data (geometries, multistate energies, diagnostics).
 
+Code family: Fjell (diabatic network fit); see docs/code_names.md.
+
 Everything is stored in one .npz file so a notebook can load a data set without any quantum chemistry installed.
 Energies are kept in eV relative to a stated zero (``meta['zero']``), with the absolute zero in hartree recorded.
 """

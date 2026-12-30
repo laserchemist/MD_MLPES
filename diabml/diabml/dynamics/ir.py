@@ -1,5 +1,7 @@
 """Infrared spectra from dynamics: dipole time series on a learned surface, and their spectrum.
 
+Code family: Bakken (ground-state dynamics for the IR); see docs/code_names.md.
+
 The IR absorption of a classical trajectory, with the harmonic quantum correction, is proportional to the power
 spectrum of the dipole's time derivative:
 

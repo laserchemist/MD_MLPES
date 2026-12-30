@@ -1,5 +1,7 @@
 """The compute stage of active learning with ORCA: new reference points that cannot land on a wrong SA-CASSCF solution.
 
+Code family: Kilde (reference points: point selection, ORCA and PySCF jobs, audit); see docs/code_names.md.
+
     [compute]
     engine = "orca"          # in the run's config.toml (the active and explore templates set it)
 

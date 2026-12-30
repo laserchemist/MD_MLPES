@@ -1,5 +1,7 @@
 """Diabatic transition-dipole model: the test of a diabatic matrix's eigenvectors.
 
+Code family: Fjell (diabatic network fit); see docs/code_names.md.
+
 A framed CDNN gives, at every geometry R, a diabatic matrix H(R) whose eigenvectors U(R) say how much of each chemical
 structure (CH2O + O(1D) a/b/c, CH2O(T1) + O(3P), CH2O+ + O-) is in each adiabatic state. If those eigenvectors are
 physically right, the dipole operator should be simple in the same diabatic basis: a small, smooth matrix of vectors

@@ -1,6 +1,8 @@
 """How stiff is the CH2 group against leaving the molecular plane, state by state, along the dissociation?
 Ab initio twist and wag curvatures of every A' state on a grid over the skeleton and along FSSH trajectories.
 
+Code family: Kilde (reference points: point selection, ORCA and PySCF jobs, audit); see docs/code_names.md.
+
     python -m diabml.workflow.ch2oo uv_twist RUN [--jobs 12] [--orca /path/to/orca_folder]
         # needs RUN/data/refs.npz (CASSCF spec); trajectory frames also need data/uv_ensemble.npz + data/fssh.jsonl
         # -> results/uv_twist.json, tables/uv_twist.csv, figures/UVTW_twist.png

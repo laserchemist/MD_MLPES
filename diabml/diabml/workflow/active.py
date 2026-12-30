@@ -1,6 +1,8 @@
 """Active learning for the CH2OO workflow: each round is one run folder that adds new reference points where a
 committee of models disagrees.
 
+Code family: Kilde (reference points: point selection, ORCA and PySCF jobs, audit); see docs/code_names.md.
+
     python -m diabml.workflow.ch2oo init    runs/08_al1 --template active   # set refs.file to the data to extend
     python -m diabml.workflow.ch2oo all     runs/08_al1     # refs, ladder, propose, compute, merge, train, figures,
                                                             # tables, report

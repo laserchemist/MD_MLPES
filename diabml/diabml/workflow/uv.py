@@ -1,5 +1,7 @@
 """UV band of CH2OO: which state is bright, transition dipoles at the reference points, and the eigenvector test.
 
+Code family: Fjell (diabatic network fit); see docs/code_names.md.
+
 These stages implement steps 2, 4 and 5 of the UV plan ("Plan: testing the CH2OO diabatic surface against the UV
 excitation profile"); step 6 is an active-learning round made with the "uv_active" template, and
 diabml.workflow.uv_parallel runs steps 4-5 and 6 side by side. All three stages run inside an energy run folder that

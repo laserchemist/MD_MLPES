@@ -27,6 +27,12 @@ tests/      physics guarantees of every frame (degeneracies, permutation invaria
 data/       cached reference data, so notebooks need no quantum chemistry
 ```
 
+## Code names
+
+Talks and papers name the in-house codes Kilde (reference points and ORCA/PySCF jobs), Fjell (diabatic network fit),
+Lys (UV band and surface hopping), Bølge (3-D wavepacket) and Bakken (ground-state dynamics for the IR). Modules and
+commands keep their names; the mapping is in [docs/code_names.md](docs/code_names.md).
+
 ## Install and run
 
 ```bash

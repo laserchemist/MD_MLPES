@@ -1,6 +1,8 @@
 """Photoabsorption and photodissociation of CH2OO on a learned diabatic matrix: nuclear-ensemble UV spectrum and
 fewest-switches surface hopping (FSSH) from the bright state.
 
+Code family: Lys (UV band and surface hopping); see docs/code_names.md.
+
     from diabml.dynamics.photo import PhotoSurface, wigner_ensemble, ensemble_spectrum, run_fssh
 
     ps = PhotoSurface(member_model, names, fixed)          # one matrix (an ensemble member), restrained planar CH2OO

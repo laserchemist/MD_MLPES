@@ -1,5 +1,7 @@
 """Work package 3: quantum wavepacket and classical FSSH on the same three-coordinate Hamiltonian.
 
+Code family: Bølge (3-D quantum wavepacket); see docs/code_names.md.
+
     python -m diabml.workflow.ch2oo uv_wavepacket RUN [--jobs 2]   # 3-D wavepacket: spectrum, P(TKER), H2CO states
     python -m diabml.workflow.ch2oo uv_fssh3      RUN [--jobs 8]   # FSSH of the 3-atom model on the same matrix
         # both read [uv] model / member / n_states and models/tdm_<kind>.pt like uv_spectrum; settings in [uv_wp]

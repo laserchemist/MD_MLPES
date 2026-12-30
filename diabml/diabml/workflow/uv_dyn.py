@@ -1,5 +1,7 @@
 """UV band of CH2OO, steps 7-8: the nuclear-ensemble absorption spectrum and surface hopping from the bright state.
 
+Code family: Lys (UV band and surface hopping); see docs/code_names.md.
+
 Both stages run in an energy run folder after tdm_fit (they need models/tdm_<kind>.pt and results/uv_states.json):
 
     python -m diabml.workflow.ch2oo uv_spectrum RUN            # Wigner ensemble -> UV band vs Ting/Beames/Sheps

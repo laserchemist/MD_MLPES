@@ -1,5 +1,7 @@
 """Fill a region with a regular grid of new reference points, instead of waiting for trajectories to find it.
 
+Code family: Kilde (reference points: point selection, ORCA and PySCF jobs, audit); see docs/code_names.md.
+
     python -m diabml.workflow.ch2oo init    runs/22_wall --template explore --refs ../21_md8/data/refs.npz
     python -m diabml.workflow.ch2oo refs    runs/22_wall
     python -m diabml.workflow.ch2oo fill    runs/22_wall     # -> data/proposed.npz (the grid, minus points near the data)

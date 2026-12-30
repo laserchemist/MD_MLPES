@@ -1,5 +1,7 @@
 """Three-dimensional quantum wavepacket on a learned diabatic matrix: CH2OO as a planar triatomic X-O1-O2, J = 0.
 
+Code family: Bølge (3-D quantum wavepacket); see docs/code_names.md.
+
     from diabml.dynamics.wavepacket3d import JacobiGrid, WavepacketModel
 
     g = JacobiGrid.build(R=(1.0, 9.0, 0.025), r=(1.06, 1.88, 32), n_gamma=72)

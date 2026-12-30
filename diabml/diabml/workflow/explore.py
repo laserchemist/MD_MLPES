@@ -1,5 +1,7 @@
 """Active learning from dynamics: let trajectories find the weak parts of the surface, and heal them.
 
+Code family: Kilde (reference points: point selection, ORCA and PySCF jobs, audit); see docs/code_names.md.
+
     python -m diabml.workflow.ch2oo init runs/14_md1 --template explore     # refs.file = the data to extend
     python -m diabml.workflow.ch2oo all  runs/14_md1     # refs, ladder, explore, compute, merge, train, figures,
                                                          # tables, report  (+ runs/14_md1/dynamics.html)

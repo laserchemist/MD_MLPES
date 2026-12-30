@@ -1,5 +1,7 @@
 """Audit the reference data with an independent program: is every point on the right SA-CASSCF solution?
 
+Code family: Kilde (reference points: point selection, ORCA and PySCF jobs, audit); see docs/code_names.md.
+
     python -m diabml.workflow.ch2oo audit RUN --orca /path/to/orca_folder --jobs 6
 
 For every geometry in RUN/data/refs.npz, ORCA computes SA-CASSCF at the level the data were made with (same basis,

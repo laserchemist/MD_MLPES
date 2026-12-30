@@ -1,5 +1,7 @@
 """Repair the reference data with the audit's ORCA results, and make a QD-NEVPT2 version of it.
 
+Code family: Kilde (reference points: point selection, ORCA and PySCF jobs, audit); see docs/code_names.md.
+
     python -m diabml.workflow.ch2oo repair RUN          # after the audit stage of RUN
 
 The audit (diabml/workflow/audit.py) recomputed every point of RUN/data/refs.npz with ORCA and classified it. This

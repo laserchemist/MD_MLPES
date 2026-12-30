@@ -1,5 +1,7 @@
 """Ring-polymer molecular dynamics (path-integral sampling, RPMD and thermostatted RPMD) for batches of trajectories.
 
+Code family: Bakken (ground-state dynamics for the IR); see docs/code_names.md.
+
     rp = RingPolymer(masses, beads=32, temperature=300.0, force_fn=f)   # f(X (M, N, 3) A) -> (E (M,) eV, F (M, N, 3) eV/A)
     q, p = rp.initial(X0, n_traj, rng)                                  # all beads at X0, momenta at the bead temperature
     q, p = rp.run(q, p, steps, dt, gamma0=0.01, lam=1.0, rng=rng)      # PIMD: thermostat everything (PILE-L)
