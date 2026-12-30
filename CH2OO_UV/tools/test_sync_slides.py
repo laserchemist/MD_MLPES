@@ -56,3 +56,12 @@ def test_deck_converts_and_committed_files_are_current():
             assert (sync.HERE / 'public' / fig).exists()
             assert (sync.HERE / 'slides' / fig).exists()
     assert deck == json.loads((sync.HERE / 'src' / 'slides.json').read_text())
+
+
+def test_connector_becomes_svg_with_head():
+    html = ('<section id="s"><x-connector x1="600" y1="852" x2="1320" y2="620" route="elbow" turn="h 91" head="end" '
+            'style="color:var(--orange);border-width:5px"></x-connector></section>')
+    out = sync.convert_connectors(html)
+    assert '<x-connector' not in out and 'stroke="var(--orange)"' in out and 'stroke-width="5"' in out
+    pts = re.search(r'points="([^"]+)"', out).group(1).split()
+    assert pts[:3] == ['600.0,852.0', '1255.2,852.0', '1255.2,620.0'] and '<polygon points="1320.0,620.0' in out

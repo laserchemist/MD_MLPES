@@ -1,0 +1,29 @@
+<section id="summary-exp">
+<p class="eyebrow">Summary · comparison with experiment</p>
+<h2>Summary against experiment and earlier theory</h2>
+<div style="display:flex;gap:48px;margin-top:40px">
+<div style="flex:1.9;display:flex;flex-direction:column">
+<table style="font-size:24px;width:100%;color:var(--body)">
+<tr><th style="width:33%">Observable</th><th style="width:24%">This work</th><th style="width:24%">Experiment</th><th>Verdict</th></tr>
+<tr><td>Band strength f</td><td>0.098</td><td>0.097</td><td style="color:var(--blue);font-weight:600">Agrees</td></tr>
+<tr><td>Band peak</td><td>≈ 327 nm</td><td>335 nm</td><td style="color:var(--orange);font-weight:600">0.09 eV high</td></tr>
+<tr><td>Recoil energy (TKER), 389 / 417 nm</td><td>3,630 / 3,150 cm⁻¹</td><td>3,800 / 3,400 cm⁻¹</td><td style="color:var(--blue);font-weight:600">Close</td></tr>
+<tr><td>Share of energy in recoil</td><td>0.42 / 0.46</td><td>0.43 ± 0.03</td><td style="color:var(--blue);font-weight:600">Agrees</td></tr>
+<tr><td>TKER width, 389 / 417 nm</td><td>3,760 / 3,740 cm⁻¹</td><td>3,990 / 2,670 cm⁻¹</td><td style="color:var(--orange);font-weight:600">417 too broad</td></tr>
+<tr><td>Anisotropy β</td><td>1.5 / 1.6</td><td>0.93 ± 0.04</td><td style="color:var(--orange);font-weight:600">Too high</td></tr>
+<tr><td>H₂CO + O(¹D) formed</td><td>in &lt; 100 fs</td><td>promptly</td><td style="color:var(--blue);font-weight:600">Consistent</td></tr>
+</table>
+<p class="note" style="margin-top:20px;font-size:24px">Recoil rows: 5-D surface with free CH₂ and the S₁ twist term (−1.5 eV/rad²), available energy set to the experimental hν − D₀; mean of three networks × 300 trajectories. The planar-CH₂ surface gave about 6,700 cm⁻¹. Band: run 28 with basis and MRCI+Q corrections.</p>
+</div>
+<div class="panel" style="flex:1;gap:16px">
+<h3 style="font-size:30px">Relation to earlier theory</h3>
+<p style="font-size:24px"><b>Before:</b> the band from multireference surfaces (Dawes et al. 2015) and 3-D wavepackets (Nikoobakht et al. 2025); no recoil energy or β in the work we found.</p>
+<p style="font-size:24px"><b>Here:</b> one diabatic network serves the IR and the UV; surface hopping gives TKER and β to compare with ion imaging.</p>
+<p style="font-size:24px"><b>New:</b> the recoil excess comes from a planar CH₂. The computed S₁ twist curvature is negative, and a term of that size gives the measured partition.</p>
+<p style="font-size:24px"><b>Open:</b> β and the 417 nm width; coupling to the A″ state is untested.</p>
+<p class="small">Literature search not yet complete.</p>
+</div>
+</div>
+<p class="foot">Experiment: Ting et al. 2014 (band strength); Beames et al. 2012 (peak); Vansco, Li &amp; Lester, JCP 147, 013907 (2017) (TKER, width, β, D₀).</p>
+<aside>Lead with the left column. The band intensity was right from the start and the band position is within 0.09 eV after basis and method corrections. The recoil energy, which was twice the experimental value on the planar surface, is now within about 250 cm-1 at both wavelengths, and the share of the available energy in recoil matches. That came from two changes: setting the available energy to the experimental photon energy minus the bond energy, and letting the CH2 twist on the bright state with the negative curvature the ab initio calculations give. Be clear that −1.5 eV/rad² was the best of four values tried inside a wide ab initio range, so it is chosen by comparison with experiment, not predicted. Two things are still wrong: the anisotropy is too high, 1.5 against 0.93, and gets worse as the twist grows; and the 417 nm recoil distribution is too broad. Coupling to the A-double-prime state is one possible cause, but we have not tested it. On the right: our literature search is not complete, so present the novelty as what we have found so far.</aside>
+</section>

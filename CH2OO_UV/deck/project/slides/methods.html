@@ -1,0 +1,41 @@
+<section id="methods">
+<p class="eyebrow">Methods · how the calculations fit together</p>
+<h2>Calculations, programs and assumptions, and how information flows between them</h2>
+<p class="lbl" style="left:128px;top:338px;font-weight:600;color:var(--orange);letter-spacing:2px">QUANTUM CHEMISTRY · ORCA 6.1.1</p>
+<p class="lbl" style="left:725px;top:338px;font-weight:600;color:var(--orange);letter-spacing:2px">SURFACE · IN-HOUSE (PyTorch 2.8)</p>
+<p class="lbl" style="left:1322px;top:338px;font-weight:600;color:var(--orange);letter-spacing:2px">DYNAMICS · IN-HOUSE</p>
+<div class="panel" style="position:absolute;left:128px;top:384px;width:470px;gap:8px;padding:22px 26px">
+<h3 style="font-size:28px">Reference points</h3>
+<p style="font-size:24px;line-height:1.35">SA4-CASSCF(8,6)/cc-pVDZ + SC-NEVPT2; four singlet A′ states, planar geometries; orbitals carried from point to point</p>
+</div>
+<div class="panel" style="position:absolute;left:128px;top:640px;width:470px;gap:8px;padding:22px 26px">
+<h3 style="font-size:28px">Checks and corrections</h3>
+<p style="font-size:24px;line-height:1.35">QD-NEVPT2, MRCI+Q/cc-pVTZ at Franck–Condon points; CH₂ twist curvature without symmetry; CCSD(T) well and finite-field dipoles (PySCF 2.14) for the IR</p>
+</div>
+<div class="panel" style="position:absolute;left:725px;top:384px;width:470px;gap:8px;padding:22px 26px;background:var(--dark)">
+<h3 style="font-size:28px;color:#F7F6F1">Fjell · diabatic network</h3>
+<p style="font-size:24px;line-height:1.35;color:#D5DEEA">4 × 4 diabatic matrix, layers 128–64, 3 networks; 3-D, then 5-D with free CH₂; transition dipoles through its eigenvectors</p>
+</div>
+<div class="panel" style="position:absolute;left:725px;top:640px;width:470px;gap:8px;padding:22px 26px">
+<h3 style="font-size:28px">Kilde · point selection</h3>
+<p style="font-size:24px;line-height:1.35">A committee of 5 networks picks new geometries where it disagrees; runs and audits the ORCA jobs</p>
+</div>
+<div class="panel" style="position:absolute;left:1322px;top:384px;width:470px;gap:8px;padding:22px 26px">
+<h3 style="font-size:28px">Lys · band and surface hopping</h3>
+<p style="font-size:24px;line-height:1.35">Wigner ensemble, 5,000 geometries; 300 trajectories × 3 networks per wavelength, 0.2 fs steps to 300 fs, decoherence correction; E_avl = hν − D₀</p>
+</div>
+<div class="panel" style="position:absolute;left:1322px;top:690px;width:470px;gap:8px;padding:22px 26px">
+<h3 style="font-size:28px">Bølge and Bakken</h3>
+<p style="font-size:24px;line-height:1.35">3-D quantum wavepacket on the same matrix (check on the classical recoil); ground-state molecular dynamics for the IR</p>
+</div>
+<x-connector x1="600" y1="480" x2="723" y2="480" head="end" style="color:var(--orange);border-width:5px"></x-connector>
+<x-connector x1="1197" y1="480" x2="1320" y2="480" head="end" style="color:var(--orange);border-width:5px"></x-connector>
+<x-connector x1="960" y1="582" x2="960" y2="638" head="end" style="color:var(--blue);border-width:5px"></x-connector>
+<x-connector x1="723" y1="700" x2="600" y2="560" route="elbow" head="end" style="color:var(--blue);border-width:5px"></x-connector>
+<x-connector x1="600" y1="852" x2="1320" y2="620" route="elbow" turn="h 91" head="end" style="color:var(--orange);border-width:5px"></x-connector>
+<p class="lbl" style="left:598px;top:712px;color:var(--blue);font-weight:600">new points</p>
+<p class="lbl" style="left:620px;top:860px;color:var(--orange);font-weight:600">band shift, S₁ twist term</p>
+<p class="lbl" style="left:612px;top:436px;color:var(--orange);font-weight:600">fit</p>
+<p class="foot">Assumptions: planar reference data (A′ states); classical nuclei from a Wigner start; CH₂ and out-of-plane modes held by restraints plus the S₁ twist term; D₀ from experiment. Hardware: MacBook Pro, Apple M5 Pro (18 cores), 48 GB; ORCA one core per job, 6–12 jobs at once. In-house codes Fjell, Kilde, Lys, Bølge and Bakken are parts of the diabml package.</p>
+<aside>Read left to right. ORCA produces the reference energies: state-averaged CASSCF with an eight-electron, six-orbital active space and NEVPT2 on top, for four singlet states at planar geometries. Higher-level checks, QD-NEVPT2 and MRCI+Q in a larger basis, correct the band position, and calculations without symmetry give the CH2 twist curvature. PySCF gives finite-field dipoles for the IR. The in-house code Fjell fits a smooth diabatic matrix to those energies; Kilde runs the active-learning loop, in blue, where a committee of networks picks the geometries it disagrees on and sends them back to ORCA. Lys uses the fitted matrix for the absorption band and the surface-hopping dynamics that give the recoil energy and beta. Bølge runs a 3-D quantum wavepacket on the same matrix to check the classical recoil, and Bakken is the ground-state dynamics code for the IR spectrum. All of the in-house pieces are parts of the diabml Python package.</aside>
+</section>
