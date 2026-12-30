@@ -249,9 +249,11 @@ class _StateTwist:
 
     spec: {'near': [k_0, k_1, ...], 'far': [...], 'switch_A': r_s, 'width_A': w} (eV/rad^2 per adiabatic state).
     State k's twist curvature is k_far + (k_near - k_far) / (1 + exp((r_OO - r_s) / w)); the term added to E_k is
-    the difference from the restraint's twist curvature k_r (already in every state), with the periodic
-    dihedral form of reduced_restraints (twist only: a = dk / 2 on each H-C-O-O dihedral, b = -dk / 4 on their
-    difference, damped by sin^2(C-O-O) like the restraints when they are)."""
+    the difference dk from the restraint's twist curvature k_r (already in every state), as dk (1 - cos 2t) / 4
+    with t the twist (the mean of the two H-C-O-O dihedral displacements): curvature dk at planar, period pi (the
+    CH2 rotated by 180 deg is the same molecule), extreme dk / 2 at 90 deg; damped by sin^2(C-O-O) like the
+    restraints when they are. The ab initio curvatures (uv_twist) are harmonic to 10 deg; the shape beyond is an
+    assumption."""
 
     def __init__(self, positions, terms, spec, k_restraint):
         dih = [t for t in terms if t[0].startswith('dihedral') and t[0] != 'dihedral_pair']
@@ -271,7 +273,9 @@ class _StateTwist:
         p1, p2 = (x1[0], x2[0]) if damped else (x1, x2)
         f = torch.sin(torch.deg2rad(_angle(*(R[i] for i in i1[1:])))) ** 2 / x1[1] if damped else 1.0
         d1, d2 = _dihedral(*(R[i] for i in i1)) - p1, _dihedral(*(R[i] for i in i2)) - p2
-        shape = f * (0.5 * (1 - torch.cos(d1)) + 0.5 * (1 - torch.cos(d2)) - 0.25 * (1 - torch.cos(d1 - d2)))
+        # twist t = (d1 + d2) / 2; (1 - cos 2t) / 4 has curvature 1 at t = 0, nothing along the wag (d1 = -d2) and
+        # the period pi of the CH2 rotation (t = pi swaps the two H atoms: the same planar molecule)
+        shape = f * 0.25 * (1 - torch.cos(d1 + d2))
         r = torch.linalg.norm(R[2] - R[1])
         sw = 1.0 / (1.0 + torch.exp((r - self.rs) / self.w))
         dE, dF = np.zeros(ns), np.zeros((ns, 5, 3))
