@@ -128,7 +128,8 @@ DEFAULTS = {
         'broadening_eV': 0.05,      # Gaussian standard deviation per sample
         'E_min_eV': 2.4, 'E_max_eV': 6.0,
         'wavelengths_nm': [308.0, 355.0, 363.69, 372.10, 380.40, 388.86, 397.08, 408.69, 417.29],   # Vansco 2017
-        'align': 'peak',            # peak: shift the model's band onto the 335 nm peak before choosing starts; none
+        'align': 'peak',            # peak: shift the model's band onto the 335 nm peak before choosing starts; eavl:
+                                    # shift so that E_avl = h nu - D0 (experiment's 49.0 kcal/mol); none
         'align_shift_eV': None,     # a number: use this shift (eV) instead of the band's (fixed across a sweep)
         'window_eV': 0.05,          # starts: bright-state vertical energy within this of the photon energy
         'n_traj': 50,               # trajectories per wavelength

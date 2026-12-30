@@ -46,7 +46,7 @@ from .uv import STRUCT, _member, _model, _uv, bright_state
 EV_NM = 1239.84198
 EV_CM = 8065.543937
 REF_DIR = Path(__file__).resolve().parents[2] / 'data' / 'reference'
-EXP = {'peak_nm': 335.0, 'beta': 0.93, 'beta_unc': 0.04, 'chi_deg': 37.0, 'tker_fraction': 0.43,
+EXP = {'D0_eV': 49.0 * 0.0433641, 'peak_nm': 335.0, 'beta': 0.93, 'beta_unc': 0.04, 'chi_deg': 37.0, 'tker_fraction': 0.43,
        'tker_fraction_unc': 0.03, 'tker_mean_cm': {389: 3800.0, 417: 3400.0}, 'D0_kcal': 49.0}
 
 
@@ -407,6 +407,29 @@ def _initial_conditions(z, E_ph, window, n, kb, rng):
     return rng.choice(cand, size=n, replace=True, p=p), w
 
 
+def eavl_shift(run, z, d0_eV=None):
+    """Photon-energy shift (eV, subtracted from h nu) that gives the trajectories the experiment's available energy:
+    E_avl = h nu - D0 (Vansco et al. 2017: D0 <= 49.0 kcal/mol to H2CO + O(1D)) once the product's zero-point energy
+    is taken off the classical E_avl. With E0 = <S0 energy + kinetic energy> of the Wigner ensemble, E_asym the
+    O(1D) asymptote and ZPE_p the product's,
+        E_avl(model) = E0 + (h nu - shift) - E_asym - ZPE_p = h nu - D0  ->  shift = D0 + E0 - E_asym - ZPE_p.
+    align = "peak" instead puts the model's band maximum on 335 nm, which carries any error of the band position
+    into E_avl (and so into TKER)."""
+    from ..dynamics.photo import AMU_A2_FS2_EV, product_zpe
+    ps, _ = _photo_surface(run)
+    d0 = float(d0_eV if d0_eV is not None else EXP['D0_eV'])
+    P, V = z['positions'], z['velocities']
+    e0 = ps.energies_forces_batch(P, state=0)[0]
+    ke = 0.5 * np.einsum('a,nai->n', ps.m, V ** 2) * AMU_A2_FS2_EV
+    easym = float(_asymptotes(ps, z)[0])
+    zpe_p, _ = product_zpe(ps, z['R0'])
+    shift = d0 + float(np.mean(e0 + ke)) - easym - zpe_p
+    run.log(f'align = eavl: D0 {d0:.3f} eV, ensemble S0 + kinetic {np.mean(e0 + ke):.3f} eV, O(1D) asymptote '
+            f'{easym:.3f} eV, product ZPE {zpe_p:.3f} eV -> shift {shift:+.3f} eV (peak alignment: '
+            f'{float(z["shift_eV"]):+.3f})')
+    return shift
+
+
 def stage_uv_fssh(run, jobs=None):
     dc, uc = _dyn(run), _uv(run)
     zpath = run.p('data', 'uv_ensemble.npz')
@@ -415,6 +438,8 @@ def stage_uv_fssh(run, jobs=None):
     z = np.load(zpath, allow_pickle=False)
     kb = int(z['bright_state'])
     shift = float(z['shift_eV']) if dc['align'] == 'peak' else 0.0
+    if dc['align'] == 'eavl':
+        shift = eavl_shift(run, z)
     if dc.get('align_shift_eV') not in (None, ''):
         # a fixed shift (e.g. that of a reference run), so that runs whose band peaks differ by sampling noise
         # start at the same photon energies on the model scale
@@ -581,6 +606,16 @@ def analyse_fssh(run, results, z, kb):
         P2 = 0.5 * (3 * cosx ** 2 - 1) if len(cosx) else np.array([])
         beta = 2 * P2.mean() if len(P2) else np.nan
         beta_se = 2 * P2.std(ddof=1) / np.sqrt(len(P2)) if len(P2) > 1 else np.nan
+        # as Vansco, Li and Lester (2017) report it: beta of the trajectories inside the central FWHM of the TKER
+        # distribution (a Gaussian-equivalent window, mean +- 1.1774 sd), and beta in the slow / fast wings
+        bw = {}
+        if len(P2) > 5:
+            lo_, hi_ = tker.mean() - 1.1774 * tker.std(), tker.mean() + 1.1774 * tker.std()
+            for key, sel in (('central_fwhm', (tker >= lo_) & (tker <= hi_)), ('slow_wing', tker < lo_),
+                             ('fast_wing', tker > hi_)):
+                if sel.sum() > 1:
+                    bw[key] = {'beta': float(2 * P2[sel].mean()), 'n': int(sel.sum()),
+                               'se': float(2 * P2[sel].std(ddof=1) / np.sqrt(sel.sum()))}
         hops = [len(r['hops']) for r, _ in rs]
         w = {'n_traj': n, 'dissociated': len(diss), 'unstable': int(sum(r['unstable'] for r, _ in rs)),
              'bound_at_t_max': int(sum(r['outcome'] == 'bound' for r, _ in rs)),
@@ -602,7 +637,9 @@ def analyse_fssh(run, results, z, kb):
              'h2co_internal_cm_mean': float((Eavl_q - tker).mean() * EV_CM) if len(tker) else None,
              'h2co_co_stretch': co,
              'energy_partition': part,
-             'beta': float(beta), 'beta_se': float(beta_se),
+             'beta': float(beta), 'beta_se': float(beta_se), 'beta_by_tker': bw,
+             'tker_fwhm_cm': float(2.3548 * tker.std() * EV_CM) if len(tker) else None,
+             'tker_max_cm': float(np.percentile(tker, 99) * EV_CM) if len(tker) else None,
              'chi_deg_from_beta': (float(np.degrees(np.arccos(np.sqrt(np.clip((beta + 1) / 3, 0, 1)))))
                                    if np.isfinite(beta) else None),
              'chi_deg_median': float(np.degrees(np.arccos(np.median(cosx)))) if len(cosx) else None,
@@ -620,7 +657,10 @@ def analyse_fssh(run, results, z, kb):
                 + (f'; H2CO v(CO) most probable {co["most_probable_v_gb"]} (GB)' if co else '')
                 + (f'; partition TKER/rot/vib-kin/residual {part["tker_cm"]:.0f}/{part["h2co_rot_cm"]:.0f}/'
                    f'{part["h2co_vib_kinetic_cm"]:.0f}/{part["residual_cm"]:.0f} cm-1' if part else '')
-                + f'; beta {beta:.2f} ± {beta_se:.2f} (experiment 0.93 ± 0.04); hops/traj {w["hops_per_traj"]:.1f}; '
+                + f'; beta {beta:.2f} ± {beta_se:.2f}'
+                + (f' (central TKER FWHM {bw["central_fwhm"]["beta"]:.2f}, slow {bw.get("slow_wing", {}).get("beta", np.nan):.2f}, '
+                   f'fast {bw.get("fast_wing", {}).get("beta", np.nan):.2f})' if 'central_fwhm' in bw else '')
+                + f' (experiment 0.93 ± 0.04, central FWHM); hops/traj {w["hops_per_traj"]:.1f}; '
                   f'max drift {w["energy_drift_eV_max"] * 1000:.0f} meV')
     np.savetxt(run.p('tables', 'uv_fssh.csv'), np.array(rows, float), delimiter=',', comments='',
                header='wavelength_nm,n_traj,dissociated,t_diss_mean_fs,tker_mean_cm,tker_fraction,beta,beta_se,'
