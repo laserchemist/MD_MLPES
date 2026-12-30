@@ -61,7 +61,16 @@ def _photo_surface(run, ref=None):
     model = _member(_model(run), int(uc['member']))
     return PhotoSurface(model, ref.coord_names, ref.meta.get('fixed', {}), n_states=int(uc['n_states']),
                         damp_dihedral=bool(_dyn(run).get('damp_dihedral', False)),
-                        twist_k=_opt_float(_dyn(run).get('twist_k')), wag_k=_opt_float(_dyn(run).get('wag_k'))), ref
+                        twist_k=_opt_float(_dyn(run).get('twist_k')), wag_k=_opt_float(_dyn(run).get('wag_k')),
+                        state_twist=_state_twist(_dyn(run))), ref
+
+
+def _state_twist(dc):
+    near = list(dc.get('state_twist_near') or [])
+    if not near:
+        return None
+    return {'near': near, 'far': list(dc.get('state_twist_far') or [0.0] * len(near)),
+            'switch_A': float(dc.get('state_twist_switch_A', 2.0)), 'width_A': float(dc.get('state_twist_width_A', 0.15))}
 
 
 def _opt_float(v):
@@ -407,6 +416,50 @@ def _initial_conditions(z, E_ph, window, n, kb, rng):
     return rng.choice(cand, size=n, replace=True, p=p), w
 
 
+def _fix_energy(run, z, tasks, kb):
+    """Give every trajectory the same total energy, <E_S0 + kinetic> of the Wigner ensemble + the photon energy on
+    the model scale, by scaling its start velocities. A nuclear-ensemble start otherwise carries the S0 potential
+    energy of its geometry, and the starts selected in the red tail (stretched O-O) are high in it: at 417 nm that
+    adds ~0.2 eV to the available energy. Starts whose excited-state energy is already above the target keep
+    zero velocity (counted in the log)."""
+    from ..dynamics.photo import AMU_A2_FS2_EV
+    ps, _ = _photo_surface(run)
+    P, V = z['positions'], z['velocities']
+    e0 = ps.energies_forces_batch(P, state=0)[0]
+    ke = 0.5 * np.einsum('a,nai->n', ps.m, V ** 2) * AMU_A2_FS2_EV
+    base = float(np.mean(e0 + ke))
+    cache = {}
+    for t in tasks:
+        i = t['sample']
+        if i not in cache:
+            cache[i] = float(ps.solve(np.array(t['R']), couplings=False)['E'][kb])
+        t['_k_avail'] = base + t['E_photon_model_eV'] - cache[i]
+    # starts whose excited-state energy alone is above the target cannot have it: replaced by a feasible start of
+    # the same wavelength (drawn with the same weights, i.e. uniformly among the feasible tasks)
+    rng = np.random.default_rng(int(_dyn(run)['seed']) + 17)
+    n_hi, scales = 0, []
+    by_wl = {}
+    for t in tasks:
+        by_wl.setdefault(t['wavelength_nm'], []).append(t)
+    for wl, ts in by_wl.items():
+        ok = [t for t in ts if t['_k_avail'] > 0]
+        for t in ts:
+            if t['_k_avail'] <= 0 and ok:
+                n_hi += 1
+                o = ok[int(rng.integers(len(ok)))]
+                t.update({'sample': o['sample'], 'R': o['R'], 'V': o['V'], '_k_avail': o['_k_avail'],
+                          'replaced': True})
+    for t in tasks:
+        k_now = 0.5 * float(np.sum(ps.m[:, None] * np.array(t['V']) ** 2)) * AMU_A2_FS2_EV
+        sc = float(np.sqrt(max(t.pop('_k_avail'), 0.0) / max(k_now, 1e-12)))
+        t['V'] = (np.array(t['V']) * sc).tolist()
+        t['velocity_scale'] = sc
+        scales.append(sc)
+    run.log(f'fix_energy: total energy <E_S0 + kinetic> {base:.3f} eV + photon; velocity scale median '
+            f'{np.median(scales):.2f} (5-95%: {np.percentile(scales, 5):.2f}-{np.percentile(scales, 95):.2f}); '
+            f'{n_hi} of {len(tasks)} starts above the target replaced by feasible ones')
+
+
 def eavl_shift(run, z, d0_eV=None):
     """Photon-energy shift (eV, subtracted from h nu) that gives the trajectories the experiment's available energy:
     E_avl = h nu - D0 (Vansco et al. 2017: D0 <= 49.0 kcal/mol to H2CO + O(1D)) once the product's zero-point energy
@@ -457,6 +510,8 @@ def stage_uv_fssh(run, jobs=None):
                           'seed': int(dc['seed']) * 100003 + j + int(lam) * 1009, 'state': kb,
                           'E_photon_model_eV': float(E_ph),
                           'R': z['positions'][i].tolist(), 'V': z['velocities'][i].tolist()})
+    if dc.get('fix_energy'):
+        _fix_energy(run, z, tasks, kb)
     out = run.p('data', 'fssh.jsonl')
     done = {}
     if out.exists():

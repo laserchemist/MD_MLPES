@@ -144,6 +144,12 @@ DEFAULTS = {
                                     # (2 x 1.0 eV/rad^2 on twist and wag); 0 = free twist. See reduced_restraints.
         'wag_k': -1.0,              # eV/rad^2: CH2 wag (H atoms out of plane on opposite sides); < 0 = old default
         'sample_out_of_plane': False,   # Wigner: give the twist and wag zero-point motion (non-planar starts)
+        'state_twist_near': [],     # eV/rad^2 per adiabatic state (S0, S1, ...): twist curvature at short r_OO (empty
+                                    # = off; added to the adiabatic energies, see photo._StateTwist)
+        'state_twist_far': [],      # ... beyond the switch (empty = 0: free rotation once O has left)
+        'state_twist_switch_A': 2.0,
+        'state_twist_width_A': 0.15,
+        'fix_energy': False,        # scale start velocities so every trajectory has <E_S0 + kin> + h nu (model scale)
         'jobs': 4,                  # processes (one thread each)
         'gb_fwhm': 0.1,             # Gaussian binning width (quanta) for the H2CO C-O stretch
         'pimd': {'beads': [32, 64], 'temperature_K': 150.0, 'n_chains': 8, 'equil_steps': 1000, 'steps': 4000,

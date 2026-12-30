@@ -390,3 +390,24 @@ cm-1 against the experiment's h nu - D0 = 8,578. align = "eavl" (stage function 
 shift that gives E_avl = h nu - D0. Cloud check (seed 2, 389 nm, 120 trajectories): E_avl 8,599 cm-1; TKER 5,428 ->
 4,737 cm-1 (experiment 3,800), FWHM 3,949 (3,990), 99th percentile 8,361 (E_T,max 7,900); TKER/E_avl 0.55 (0.43);
 beta in the central FWHM 1.15 -> 1.24 (0.93). `run_closeout.sh eavl` runs the three seeds (39_eavl_s0-2).
+
+## 11. Bright-state twist and a fixed total energy
+
+**uv_twist result (37_uv_ch2free_s1, 870 ORCA runs, 67 min).** Curvatures at 5 and 10 deg agree (r = 0.97).
+Grid medians (eV/rad^2; restraint 2.0), r_OO 1.2-1.5 / 1.5-1.8 / 1.8-2.2 / 2.2-2.8 / > 2.8 A:
+S0 twist +2.1 / +1.6 / +1.0 / +0.2 / 0.0; S1 twist -0.7 / -2.5 / -0.5 / +0.1 / 0.0 (negative at 67-88 % of points
+below 2.2 A); S2 +3.7 / +3.9 / +1.4 / -0.1 / 0.0. Wag: S0 +4.7 to +7.4, S1 +4.4 / +2.2 / +1.6 / +3.0 / +1.5.
+Along trajectories the active state's twist median is +0.08 (43 % negative). The lowest A'' state lies 2-2.8 eV
+above S0 at the Franck-Condon geometry (below the bright S1) and merges with the O(1D) states by 2.5 A. The
+curvatures scatter strongly between neighbouring grid points (a smooth fit in r_OO, a_COO, r_CO explains little),
+as expected when they come from A'/A'' mixing.
+
+**Dynamics.** `[uv_dyn] state_twist_near / state_twist_far / state_twist_switch_A / state_twist_width_A` add a
+per-state twist curvature to the adiabatic energies (photo._StateTwist; matrix, couplings unchanged) that switches
+from its near value to its far value around r_OO = 2.0 A. `fix_energy = true` scales each start's velocities so
+every trajectory has <E_S0 + kinetic> + h nu (model scale); starts already above that are replaced by feasible
+ones. With `align = "eavl"` this gives E_avl = h nu - D0 at every wavelength (without it the 417 nm starts, picked
+in the red tail at stretched O-O, carried 1,000-1,700 cm-1 too much).
+
+**Run:** `bash examples/closeout/run_closeout.sh sttwist` (setup_sttwist.py: 40_sttw_k{none,-0.5,-1.5,-2.5}_s0-2,
+S1 near value k, S0 2.1, S2 3.8, S3 0.3, far 0; 300 trajectories at 389 and 417 nm; ~1.5 h).

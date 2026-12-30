@@ -240,3 +240,34 @@ def test_wigner_out_of_plane_modes_start_non_planar():
     oop = {round(float(v), 3): f for v, f in zip(ens['freq_cm'], ens['out_of_plane_fraction'])}
     assert len(extra) == 2 and all(oop[v] > 0.5 for v in extra)         # the twist and the wag
     assert np.abs(ens['positions'][:, 3:, 2] - flat['positions'][:, 3:, 2]).max() > 1e-3
+
+
+def test_state_twist_curvature_and_energy_conservation():
+    """State-specific twist: the added curvature along the twist is k_state - k_restraint (none along the wag), it
+    switches off with r_OO, and surface hopping on it conserves energy."""
+    from diabml.dynamics.photo import PhotoSurface, run_fssh
+    spec = {'near': [2.0, -1.5], 'far': [0.0, 0.0], 'switch_A': 2.0, 'width_A': 0.15}
+    ps = PhotoSurface(_Harmonic5(), W.AXES, {}, n_states=2, twist_k=2.0, state_twist=spec, damp_dihedral=True)
+    R0 = ps.minimize()
+    h = 0.02
+
+    def curv(state, **kw):
+        e = [ps.solve(_twist_wag(R0, **{k: v * s * h for k, v in kw.items()}), couplings=False)['E'][state]
+             for s in (-1, 0, 1)]
+        return (e[0] + e[2] - 2 * e[1]) / h ** 2
+
+    assert np.isclose(curv(0, t=1), 2.0, rtol=0.03)               # S0: the restraint (2.0) unchanged
+    assert np.isclose(curv(1, t=1), -1.5, rtol=0.05, atol=0.05)   # S1: -1.5
+    assert np.isclose(curv(1, w=1), curv(0, w=1), rtol=0.02)      # wag the same on both
+    R = _twist_wag(R0, t=0.1)
+    s = ps.solve(R)
+    eps = 1e-5
+    for a, c in ((3, 2), (4, 2), (2, 0)):                         # forces = -dE/dR, state 1
+        Rp, Rm = R.copy(), R.copy()
+        Rp[a, c] += eps
+        Rm[a, c] -= eps
+        fd = -(ps.solve(Rp, couplings=False)['E'][1] - ps.solve(Rm, couplings=False)['E'][1]) / (2 * eps)
+        assert np.isclose(s['F'][1][a, c], fd, rtol=1e-4, atol=1e-6)
+    out = run_fssh(ps, _twist_wag(R0, t=0.05), np.zeros((5, 3)), 1, dt=0.1, t_max=40.0,
+                   rng=np.random.default_rng(1))
+    assert abs(out['drift_eV']) < 2e-3

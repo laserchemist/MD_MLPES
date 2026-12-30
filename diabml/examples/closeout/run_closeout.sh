@@ -15,6 +15,7 @@
 #   bash examples/closeout/run_closeout.sh twistall    # both at once (ORCA 12 jobs + 12 FSSH processes)
 #   bash examples/closeout/run_closeout.sh eavl        # ~40 min: 37 runs' surface hopping with the experiment's E_avl
 #   bash examples/closeout/run_closeout.sh eavltwist   # twist (ORCA) and eavl at once
+#   bash examples/closeout/run_closeout.sh sttwist     # ~1.5 h: bright-state twist test, E_avl fixed (12 runs)
 #   bash examples/closeout/run_closeout.sh status      # what has finished (results files and last log lines)
 #
 # Settings (environment variables): RUNS (runs folder), ORCA (ORCA folder), PY (python), JOBS_ORCA, JOBS_FSSH.
@@ -144,6 +145,21 @@ eavl_fn() {
   echo "eavl done: $RUNS/39_eavl_s*/results/uv_fssh.json"
 }
 
+sttwist_fn() {
+  # bright-state twist test (setup_sttwist.py): 40_sttw_k{none,-0.5,-1.5,-2.5}_s{0,1,2}, E_avl fixed to the
+  # experiment's, 300 trajectories at 389 and 417 nm; three lanes (one per seed) of 4 processes (~1.5 h)
+  $PY examples/closeout/setup_sttwist.py "$RUNS" || return 1
+  for s in 0 1 2; do
+    ( export OMP_NUM_THREADS=1
+      for k in none -0.5 -1.5 -2.5; do
+        stage uv_spectrum 40_sttw_k${k}_s$s && stage uv_fssh 40_sttw_k${k}_s$s --jobs "${JOBS_FSSH_P4:-4}"
+      done
+    ) > "$LOG/sttwist_s$s.txt" 2>&1 &
+  done
+  wait
+  echo "sttwist done: $RUNS/40_sttw_k*_s*/results/uv_fssh.json"
+}
+
 case "${1:-}" in
 setup)
   $PY examples/closeout/setup_closeout.py "$RUNS" --orca "$ORCA"
@@ -215,6 +231,7 @@ twist)   twist_fn ;;
 twistsweep) twistsweep_fn ;;
 twistall) twist_fn & twistsweep_fn; wait ;;
 eavl)    eavl_fn ;;
+sttwist) sttwist_fn ;;
 eavltwist) twist_fn & eavl_fn; wait ;;
 
 status)

@@ -124,7 +124,7 @@ class PhotoSurface:
     with the C-H frame restrained as in diabml.dynamics.monitor. n_states: the adiabatic states to hop among."""
 
     def __init__(self, model, names, fixed=None, n_states=None, ref_geometry=None, damp_dihedral=False,
-                 twist_k=None, wag_k=None):
+                 twist_k=None, wag_k=None, state_twist=None):
         self.model, self.names = model, list(names)
         self.fixed = {k.lower(): float(v) for k, v in (fixed or {}).items()}
         geo = dict(self.fixed, **{k.lower(): v for k, v in (ref_geometry or {}).items()})
@@ -135,6 +135,10 @@ class PhotoSurface:
                                           wag_k=wag_k)
         self.n_states = int(n_states or model.n_states)
         self.m = self.atoms0.get_masses()
+        self.state_twist = None
+        if state_twist:
+            self.state_twist = _StateTwist(self.atoms0.positions, self.surface.terms, state_twist,
+                                           2.0 if twist_k is None else float(twist_k))
 
     # one geometry, everything dynamics needs
     def solve(self, R, couplings=True):
@@ -152,8 +156,14 @@ class PhotoSurface:
         ns = min(self.n_states, len(E))
         Vs = V[:, :ns]
         G = torch.einsum('ik,ijab,jl->klab', Vs, J, Vs).numpy()
-        return {'M': M.numpy(), 'E': E.numpy(), 'V': V.numpy(), 'G': G,
-                'F': -np.stack([G[k, k] for k in range(ns)])}
+        out = {'M': M.numpy(), 'E': E.numpy(), 'V': V.numpy(), 'G': G,
+               'F': -np.stack([G[k, k] for k in range(ns)])}
+        if self.state_twist is not None:
+            dE, dF = self.state_twist(Rt, ns)
+            out['E'] = out['E'].copy()
+            out['E'][:ns] += dE
+            out['F'] = out['F'] + dF
+        return out
 
     def coords(self, R):
         with torch.no_grad():
@@ -231,6 +241,47 @@ class PhotoSurface:
         u, _, vt = np.linalg.svd(A.T @ B)
         d = np.sign(np.linalg.det(vt.T @ u.T))
         return vt.T @ np.diag([1.0, 1.0, d]) @ u.T
+
+
+class _StateTwist:
+    """State-specific CH2 twist curvature added to the adiabatic energies (a test of what a twist that differs
+    between states does; the planar matrix, its eigenvectors and couplings are unchanged).
+
+    spec: {'near': [k_0, k_1, ...], 'far': [...], 'switch_A': r_s, 'width_A': w} (eV/rad^2 per adiabatic state).
+    State k's twist curvature is k_far + (k_near - k_far) / (1 + exp((r_OO - r_s) / w)); the term added to E_k is
+    the difference from the restraint's twist curvature k_r (already in every state), with the periodic
+    dihedral form of reduced_restraints (twist only: a = dk / 2 on each H-C-O-O dihedral, b = -dk / 4 on their
+    difference, damped by sin^2(C-O-O) like the restraints when they are)."""
+
+    def __init__(self, positions, terms, spec, k_restraint):
+        dih = [t for t in terms if t[0].startswith('dihedral') and t[0] != 'dihedral_pair']
+        if len(dih) != 2:
+            raise ValueError('state_twist needs the two H-C-O-O dihedral terms of reduced_restraints')
+        self.dih = dih
+        self.near = np.asarray(spec['near'], float)
+        self.far = np.asarray(spec.get('far') or np.zeros_like(self.near), float)
+        self.rs, self.w = float(spec.get('switch_A', 2.0)), float(spec.get('width_A', 0.15))
+        self.kr = float(k_restraint)
+
+    def __call__(self, Rt, ns):
+        from .ch2oo import _angle, _dihedral
+        R = Rt.detach().clone().requires_grad_(True)
+        (k1, i1, x1, _), (_, i2, x2, _) = self.dih
+        damped = k1 == 'dihedral_damped'
+        p1, p2 = (x1[0], x2[0]) if damped else (x1, x2)
+        f = torch.sin(torch.deg2rad(_angle(*(R[i] for i in i1[1:])))) ** 2 / x1[1] if damped else 1.0
+        d1, d2 = _dihedral(*(R[i] for i in i1)) - p1, _dihedral(*(R[i] for i in i2)) - p2
+        shape = f * (0.5 * (1 - torch.cos(d1)) + 0.5 * (1 - torch.cos(d2)) - 0.25 * (1 - torch.cos(d1 - d2)))
+        r = torch.linalg.norm(R[2] - R[1])
+        sw = 1.0 / (1.0 + torch.exp((r - self.rs) / self.w))
+        dE, dF = np.zeros(ns), np.zeros((ns, 5, 3))
+        n = min(ns, len(self.near))
+        for k in range(n):
+            kk = float(self.far[k]) + (float(self.near[k]) - float(self.far[k])) * sw
+            u = (kk - self.kr) * shape
+            g, = torch.autograd.grad(u, R, retain_graph=True)
+            dE[k], dF[k] = float(u.detach()), -g.numpy()
+        return dE, dF
 
 
 # ------------------------------------------------------------------------------------------------ Wigner sampling
