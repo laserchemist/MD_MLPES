@@ -4,7 +4,7 @@
 
 Jonathan M. Smith, Temple University · December 2026
 
-A React slide viewer (same viewer as `../Criegee_ML`). The 26 slides are 1920×1080 HTML, scaled to the browser window.
+A React slide viewer (same viewer as `../Criegee_ML`). The 30 slides are 1920×1080 HTML, scaled to the browser window.
 The built site is in `slides/`, served at `https://laserchemist.github.io/MD_MLPES/CH2OO_UV/slides/`.
 
 ## Viewing

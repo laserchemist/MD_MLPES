@@ -13,6 +13,7 @@ What changes on the way:
     version that shows public/figures/<slide id>-<n>.jpg instead (thumbnails and printing;
     made by tools/capture_stills.mjs);
   * table columns take the alignment of their header cell;
+  * each <x-connector> (an arrow in canvas coordinates) becomes an inline <svg> polyline with its head;
   * WEB_EDITS are applied: small text corrections for the public copy.
 """
 import html as htmllib
@@ -111,6 +112,49 @@ def convert_embeds(html, sid):
     return EMBED.sub(live, html), EMBED.sub(still, html)
 
 
+CONNECTOR = re.compile(r'<x-connector\b([^>]*)></x-connector>')
+
+
+def convert_connectors(html):
+    """Draw each <x-connector x1 y1 x2 y2 [route] [turn] [head]> as an <svg> over the slide (canvas px).
+
+    route: straight (default), hv (across then down), vh, elbow (across, down, across; `turn="h P"` puts the bend P %
+    of the way along). The colour is the connector's CSS `color`, the width its `border-width`."""
+    def svg(m):
+        a = dict(re.findall(r'([\w-]+)="([^"]*)"', m.group(1)))
+        x1, y1, x2, y2 = (float(a[k]) for k in ('x1', 'y1', 'x2', 'y2'))
+        style = a.get('style', '')
+        col = re.search(r'(?:^|;)\s*color:\s*([^;]+)', style)
+        wid = re.search(r'border-width:\s*([\d.]+)px', style)
+        col, w = (col.group(1).strip() if col else 'currentColor'), (float(wid.group(1)) if wid else 2.0)
+        route = a.get('route', 'straight')
+        if route == 'hv':
+            pts = [(x1, y1), (x2, y1), (x2, y2)]
+        elif route == 'vh':
+            pts = [(x1, y1), (x1, y2), (x2, y2)]
+        elif route == 'elbow':
+            f = float(a['turn'].split()[1]) / 100 if 'turn' in a else 0.5
+            xm = x1 + (x2 - x1) * f
+            pts = [(x1, y1), (xm, y1), (xm, y2), (x2, y2)]
+        else:
+            pts = [(x1, y1), (x2, y2)]
+        head = ''
+        if a.get('head', 'end') in ('end', 'both'):
+            (ax, ay), (bx, by) = pts[-2], pts[-1]
+            L = max(((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5, 1e-9)
+            ux, uy = (bx - ax) / L, (by - ay) / L
+            h = 4 * w + 6
+            cx, cy = bx - ux * h, by - uy * h
+            pts[-1] = (cx, cy)
+            head = (f'<polygon points="{bx:.1f},{by:.1f} {cx - uy * h * 0.6:.1f},{cy + ux * h * 0.6:.1f} '
+                    f'{cx + uy * h * 0.6:.1f},{cy - ux * h * 0.6:.1f}" fill="{col}"/>')
+        line = ' '.join(f'{x:.1f},{y:.1f}' for x, y in pts)
+        return (f'<svg aria-hidden="true" style="position:absolute;left:0;top:0;overflow:visible" width="1920" '
+                f'height="1080" viewBox="0 0 1920 1080"><polyline points="{line}" fill="none" stroke="{col}" '
+                f'stroke-width="{w:g}" stroke-linejoin="round"/>{head}</svg>')
+    return CONNECTOR.sub(svg, html)
+
+
 def convert_slide(sid, html):
     """Turn one deck slide into the viewer's fields: title, html, still, notes."""
     for old, new in WEB_EDITS.get(sid, []):
@@ -127,6 +171,7 @@ def convert_slide(sid, html):
     html = re.sub(r'<a href="#slide-(\d+)"', r'<a data-internal href="#/\1"', html)
     html = html.replace('<a href=', '<a target="_blank" rel="noopener" href=')
     html = align_columns(html)
+    html = convert_connectors(html)
     t = re.search(r'<h[12][^>]*>(.*?)</h[12]>', html, re.S)
     live, still = convert_embeds(html.strip(), sid)
     slide = {'id': sid, 'title': strip_tags(t.group(1)) if t else sid, 'html': live, 'notes': notes}
