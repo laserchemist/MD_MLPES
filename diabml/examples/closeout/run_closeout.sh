@@ -16,6 +16,7 @@
 #   bash examples/closeout/run_closeout.sh eavl        # ~40 min: 37 runs' surface hopping with the experiment's E_avl
 #   bash examples/closeout/run_closeout.sh eavltwist   # twist (ORCA) and eavl at once
 #   bash examples/closeout/run_closeout.sh sttwist     # ~1.5 h: bright-state twist test, E_avl fixed (12 runs)
+#   bash examples/closeout/run_closeout.sh collect "40_sttw_k*_s*"   # one folder, labelled summary + zip to send
 #   bash examples/closeout/run_closeout.sh status      # what has finished (results files and last log lines)
 #
 # Settings (environment variables): RUNS (runs folder), ORCA (ORCA folder), PY (python), JOBS_ORCA, JOBS_FSSH.
@@ -157,7 +158,7 @@ sttwist_fn() {
     ) > "$LOG/sttwist_s$s.txt" 2>&1 &
   done
   wait
-  echo "sttwist done: $RUNS/40_sttw_k*_s*/results/uv_fssh.json"
+  $PY examples/closeout/collect_runs.py "$RUNS" "40_sttw_k*_s*"
 }
 
 case "${1:-}" in
@@ -233,6 +234,11 @@ twistall) twist_fn & twistsweep_fn; wait ;;
 eavl)    eavl_fn ;;
 sttwist) sttwist_fn ;;
 eavltwist) twist_fn & eavl_fn; wait ;;
+
+collect)
+  # gather a sweep into one folder + labelled summary + zip: run_closeout.sh collect "40_sttw_k*_s*"
+  $PY examples/closeout/collect_runs.py "$RUNS" "${2:-40_sttw_k*_s*}"
+  ;;
 
 status)
   for f in 28_uv_fcw/results/uv_band_close.json 28_uv_fcw/results/uv_wavepacket.json 28_uv_fcw/results/uv_fssh3.json \

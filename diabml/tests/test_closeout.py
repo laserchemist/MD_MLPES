@@ -183,3 +183,37 @@ def test_exit_check_compare_recovers_model_gradient():
     assert b['n'] == 2
     assert b['active_slope_model_vs_ab'] == pytest.approx(0.5, rel=1e-6)
     assert b['gap_rmse_eV'] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_collect_runs_labels_from_config(tmp_path):
+    from pathlib import Path
+    """collect_runs reads seed and S1 twist from each run's config and averages over seeds."""
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location(
+        'collect_runs', Path(__file__).resolve().parents[1] / 'examples' / 'closeout' / 'collect_runs.py')
+    cr = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cr)
+    runs = tmp_path / 'runs'
+    for seed in (0, 1):
+        for k, tker in (('none', 5000.0), ('-1.5', 3600.0)):
+            d = runs / f'40_sttw_k{k}_s{seed}'
+            (d / 'results').mkdir(parents=True)
+            twist = '' if k == 'none' else f'state_twist_near = [2.1, {k}, 3.8, 0.3]   # S0..S3\n'
+            (d / 'config.toml').write_text(f'[uv]\nmodel = "../../36/models/coupfit_w0.1_seed{seed}.pt"\n\n'
+                                           f'[uv_dyn]\nalign = "eavl"\nfix_energy = true\n{twist}')
+            (d / 'results' / 'uv_states.json').write_text(json.dumps({'bright_state': 1}))
+            w = {'n_traj': 10, 'dissociated': 9, 'tker_cm': {'mean': tker + 100 * seed},
+                 'beta_by_tker': {'central_fwhm': {'beta': 1.2}}}
+            (d / 'results' / 'uv_fssh.json').write_text(json.dumps(
+                {'wavelengths': {'388.86': w}, 'experiment': {'tker_mean_cm': {'389': 3800.0}, 'beta': [0.93, 0.04]}}))
+    (runs / '40_sttw_knone_s2').mkdir()            # unfinished run: listed as missing, not an error
+    out = runs / 'collected' / 'sttw'
+    res = cr.collect(runs, '40_sttw_k*_s*', out)
+    assert res['missing'] == ['40_sttw_knone_s2']
+    assert {(r['seed'], r['state_twist_k']) for r in res['rows']} == {(0, 'none'), (1, 'none'), (0, -1.5), (1, -1.5)}
+    g = {r['state_twist_k']: r for r in res['grouped']}
+    assert g['none']['tker_mean_cm'] == pytest.approx(5050.0) and g['-1.5']['tker_mean_cm_spread'] == pytest.approx(100.0)
+    assert [r['state_twist_k'] for r in res['grouped']] == ['none', '-1.5']
+    assert (out / '40_sttw_k-1.5_s1' / 'uv_fssh.json').exists() and res['zip'].exists()
+    assert '3,800 at 389 nm' in (out / 'summary.md').read_text()

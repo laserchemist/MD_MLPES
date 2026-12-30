@@ -411,3 +411,20 @@ in the red tail at stretched O-O, carried 1,000-1,700 cm-1 too much).
 
 **Run:** `bash examples/closeout/run_closeout.sh sttwist` (setup_sttwist.py: 40_sttw_k{none,-0.5,-1.5,-2.5}_s0-2,
 S1 near value k, S0 2.1, S2 3.8, S3 0.3, far 0; 300 trajectories at 389 and 417 nm; ~1.5 h).
+
+## 12. Gathering a sweep in one place
+
+Every run writes `results/uv_fssh.json` under the same name, so files sent on their own lose their labels.
+`collect_runs.py` reads each matching run's own `config.toml` (seed from the `[uv] model` path, the bright
+state's twist from `[uv_dyn] state_twist_near`) and writes one folder:
+
+```bash
+bash examples/closeout/run_closeout.sh collect "40_sttw_k*_s*"
+# same as: python3 examples/closeout/collect_runs.py runs "40_sttw_k*_s*"
+```
+
+Output in `runs/collected/40_sttw_k_s/`: a copy of each run's results, config and figures under its run name,
+`summary.csv` (one row per run and wavelength), `summary_by_k.csv` (mean and spread over seeds),
+`summary.md` (both tables plus the experiment) and `40_sttw_k_s.zip` with all of it, the one file to send.
+It works on finished runs without rerunning anything, and the `sttwist` phase now calls it at the end.
+Any other family of runs works too, e.g. `collect "39_eavl_s*"`.
