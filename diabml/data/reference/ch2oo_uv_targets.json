@@ -1,0 +1,37 @@
+{
+  "description": "Experimental targets for the CH2OO B(1A')-X(1A') UV band and its O(1D) photodissociation, for comparison with spectra and dynamics on the diabatic surface. Energies in the units named in each key.",
+  "absorption": {
+    "peak_nm": {"value": 335, "source": "beames2012", "note": "jet-cooled UV depletion, Gaussian fit; Ting 2014 and Sheps 2013 peak near 340-355 nm at room temperature"},
+    "sigma_340nm_cm2": {"value": 1.23e-17, "uncertainty": 0.2e-17, "source": "ting2014"},
+    "range_nm": {"value": [280, 380], "source": "beames2012"},
+    "red_tail": {"value": "weak broad oscillations beyond about 360 nm, no rotational structure, not hot bands", "source": ["sheps2013", "ting2014", "foreman2015"]},
+    "digitized": {"files": ["dawes2015_fig2_ting2014.csv", "dawes2015_fig2_sheps2013.csv", "dawes2015_fig2_beames2012.csv", "dawes2015_fig2_dawes2015_calc.csv"], "how": "python -m diabml.digitize dawes2015 <ja510736d.pdf>"}
+  },
+  "dissociation": {
+    "D0_O1D_kcal_mol": {"value": 49.0, "uncertainty": 0.3, "kind": "upper limit", "source": "li2015"},
+    "threshold_O3P_kcal_mol": {"value": 76, "source": "li2015", "note": "H2CO(a3A'') + O(3P); channel closed beyond 378 nm, small yield at >= 360 nm"},
+    "lifetime": {"value": "faster than CH2OO rotation (< 1 ps) at 308-417 nm", "source": ["lehman2013", "vansco2017"]}
+  },
+  "vmi_o1d": {
+    "wavelengths_nm": [363.69, 372.10, 380.40, 388.86, 397.08, 408.69, 417.29],
+    "beta_weighted_mean": {"value": 0.93, "uncertainty": 0.04, "source": "vansco2017", "note": "unchanged with wavelength (308-417 nm) and with TKER"},
+    "chi_deg": {"value": 37, "uncertainty": 1, "source": "vansco2017", "note": "angle between transition moment and recoil; theory about 30 deg to the O-O bond"},
+    "tker_fraction_of_Eavl": {"value": 0.43, "uncertainty": 0.03, "source": "vansco2017"},
+    "tker_389nm_cm1": {"peak": 3720, "mean": 3800, "fwhm": 3990, "Et_max": 7900, "source": "vansco2017"},
+    "tker_417nm_cm1": {"peak": 3400, "mean": 3400, "fwhm": 2670, "Et_max": 6800, "source": "vansco2017"},
+    "tker_trend_308_to_417nm_cm1": {"peak_and_mean": [6400, 3400], "fwhm": [6800, 2700], "span": [14000, 6500], "source": "vansco2017"},
+    "h2co_internal_308_to_417nm_cm1": {"value": [7600, 3400], "source": "vansco2017", "note": "at 417 nm the most probable H2CO internal energy is about 2 quanta of C-O stretch (2 nu2)"},
+    "Eavl_308_to_417nm_cm1": {"value": [15000, 7000], "source": "vansco2017"},
+    "per_wavelength_table": "Table S1 of the Vansco 2017 supplementary material (not yet entered)"
+  },
+  "references": {
+    "vansco2017": "M. F. Vansco, H. Li, M. I. Lester, J. Chem. Phys. 147, 013907 (2017), doi:10.1063/1.4977987",
+    "beames2012": "J. M. Beames, F. Liu, L. Lu, M. I. Lester, J. Am. Chem. Soc. 134, 20045 (2012)",
+    "sheps2013": "L. Sheps, J. Phys. Chem. Lett. 4, 4201 (2013)",
+    "ting2014": "W.-L. Ting, Y.-H. Chen, W. Chao, M. C. Smith, J. J.-M. Lin, Phys. Chem. Chem. Phys. 16, 10438 (2014)",
+    "foreman2015": "E. S. Foreman, K. M. Kapnas, Y. Jou, J. Kalinowski, D. Feng, R. B. Gerber, C. Murray, Phys. Chem. Chem. Phys. 17, 32539 (2015)",
+    "lehman2013": "J. H. Lehman, H. Li, J. M. Beames, M. I. Lester, J. Chem. Phys. 139, 141103 (2013)",
+    "li2015": "H. Li, Y. Fang, J. M. Beames, M. I. Lester, J. Chem. Phys. 142, 214312 (2015)",
+    "dawes2015": "R. Dawes, B. Jiang, H. Guo, J. Am. Chem. Soc. 137, 50 (2015), doi:10.1021/ja510736d"
+  }
+}
